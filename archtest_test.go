@@ -7,7 +7,9 @@ import (
 )
 
 func TestEncapsulation(t *testing.T) {
-	var registry map[string][]string
+	registry := map[string][]string{
+		"screen/screen.go": {"Screen"},
+	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {
 		t.Fatal(err)

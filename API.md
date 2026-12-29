@@ -2,6 +2,101 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-tui/fb` (`package fb`)
+
+Package fb puts grids of cells on the screen of internal/render, which writes only what changed. It is the one part of the engine that knows that screen.
+
+### Types
+#### `type Framebuffer`
+```go
+type Framebuffer interface {
+	Resize(size value.Size)
+	Size() value.Size
+	Blit(at value.Rect, grid value.CellGrid)
+	BlitLayer(layer int, at value.Rect, grid value.CellGrid)
+	ClearLayer(layer int)
+	SetCursor(spec value.CursorSpec)
+	DirtyRegions() []value.Rect	// what has to be blitted again
+	Flush(w io.Writer) (int, error)	// one synchronized write, only what changed
+	Reset()
+}
+```
+- `func New(size value.Size) Framebuffer` — New is a framebuffer with a screen of its own.
+- `func On(screen *screen.Screen) Framebuffer` — On draws on a screen that somebody else began and will flush.
+
+
+## `ofam.dev/o-tui/key` (`package key`)
+
+### Constants
+```go
+const (
+	KeyboardProtocolEnable	= "\x1b[>4;2m\x1b[>1u"
+	KeyboardProtocolDisable	= "\x1b[<u\x1b[>4;0m"
+)
+const PasteText = "paste_text"
+```
+
+### Types
+#### `type Decoder`
+Decoder reads the input of a terminal and keeps the text of a paste apart from the keys. One paste can take many reads.
+```go
+type Decoder struct {
+	// contains filtered or unexported fields
+}
+```
+- `func (d *Decoder) Decode(data []byte, silent time.Duration) []Key` — Decode returns the keys in data, which the terminal sent after it was silent for a time.
+
+#### `type Key`
+Key is an immutable decoded terminal key or mouse event.
+```go
+type Key struct {
+	Name	string
+	Rune	rune
+	Raw	[]byte
+	Mouse	MouseEvent
+}
+```
+- `func DecodeKeys(buf []byte) []Key` — DecodeKeys parses a raw terminal read buffer into zero or more Key events. Preserves exact raw bytes so terminal passthrough mode forwards sequences verbatim.
+- `func MouseClick(x, y int) Key` — MouseClick builds a left-click Key event at 0-based cell coordinates (x, y).
+- `func MouseWheel(x, y int, up bool) Key` — MouseWheel builds a mouse wheel scroll Key event at 0-based cell coordinates (x, y).
+- `func ParseKey(token string) (Key, error)` — ParseKey converts a single canonical key token (e.g.
+- `func ParseKeySequence(tokens []string, text string) ([]Key, error)` — ParseKeySequence converts optional literal text (typed verbatim) followed by named key tokens (each token may contain space-separated chords like "g 3" or "j j enter") into a sl...
+- `func (k Key) IsMouse() bool` — IsMouse reports whether k is a decoded mouse event.
+- `func (k Key) LegacyRaw() []byte` — LegacyRaw returns bytes suitable for forwarding to a child PTY running in legacy keyboard mode (Kitty level 0).
+- `func (k Key) NewLine() bool` — NewLine reports whether k is enter with a modifier: a new line in programs that can tell it from enter alone.
+- `func (k Key) Pressed() (name string, char rune)` — Pressed is the name of the key and the character that it types, or 0.
+- `func (k Key) RawFor(p Protocol) []byte` — RawFor returns the bytes that a terminal would send for the key to a program that asked for p. It is nil if the program must not see the key.
+
+#### `type MouseEvent`
+MouseEvent is an immutable decoded terminal mouse event in 0-based cell coordinates.
+```go
+type MouseEvent struct {
+	Kind	MouseKind
+	Button	int
+	X	int
+	Y	int
+	Shift	bool
+	Alt	bool
+	Ctrl	bool
+}
+```
+
+#### `type MouseKind`
+MouseKind identifies the type of terminal mouse event decoded from SGR/X10 input.
+```go
+type MouseKind uint8
+```
+
+#### `type Protocol`
+Protocol is the form in which a program asked for its keys: flags of the kitty keyboard protocol, or else a level of xterm's modifyOtherKeys.
+```go
+type Protocol struct {
+	Kitty	int
+	Modify	int
+}
+```
+
+
 ## `ofam.dev/o-tui/presenter` (`package presenter`)
 
 Package presenter answers what a view asks about records and about the session, so that views never compute and never see a record.
@@ -254,6 +349,197 @@ type Renderer interface {
 }
 ```
 - `func New() Renderer` — New is a renderer. All of them are the same.
+
+
+## `ofam.dev/o-tui/screen` (`package screen`)
+
+### Constants
+```go
+const (
+	// StarGutterWidth is the fixed left gutter on every list row: the star, or a blank,
+	// then a space, so content stays aligned.
+	StarGutterWidth	= 2
+	StarGlyph	= "★"
+)
+```
+
+### Functions
+- `func BlendColor(bg, fg vt.Color, pct int, fallback vt.Color) vt.Color` — BlendColor mixes pct% of fg onto bg when both are RGB colors, or returns fallback otherwise.
+- `func Clock(t time.Time) string` — Clock shows a local time of day, or a dash for no time.
+- `func Hex(s string) vt.Color` — Hex parses a "#RRGGBB" hex string into a vt.Color.
+- `func Readable(c, bg vt.Color) vt.Color` — Readable moves a colour towards black or white until it stands out from bg.
+- `func ResolveIndicatorColor(token string, pal Palette) vt.Color` — ResolveIndicatorColor maps a semantic color token name to a Palette RGB color. It NEVER returns pal.Focus or pal.FocusBg so keyboard focus always owns an exclusive hue.
+- `func RichSpanStyle(kind RichTokenKind, baseFG vt.Color, pal Palette) (vt.Color, vt.Attr)` — RichSpanStyle returns the semantic (non-Focus) foreground color and attributes for a RichTokenKind.
+- `func SegmentUnit(maxSegs, width int) (unitW int, useGap bool)` — SegmentUnit gives one cell width for every segment of a bar, so that the bars of all rows line up. maxSegs is the longest bar and width the room for it.
+- `func SegmentsThatFit(width, unitW int, useGap bool) int` — SegmentsThatFit is how many segments of unitW cells go in width cells.
+- `func StarredText(starred bool, baseFG vt.Color, baseAttr vt.Attr, pal Palette) (vt.Color, vt.Attr)` — StarredText highlights a starred row without using the exclusive Focus colour.
+- `func StatusColor(status string, pal Palette) vt.Color` — StatusColor resolves a domain status name to its unique semantic Palette color. It NEVER returns pal.Focus or pal.FocusBg.
+- `func StringWidth(s string) int` — StringWidth returns the terminal cell width of s.
+- `func StripRichMarkup(s string) string` — StripRichMarkup removes explicit [[...]], **...**, and `...` delimiters for width measurement.
+- `func Truncate(s string, max int) string` — Truncate cuts s to max runes and marks the cut.
+- `func WindowLine(text string, cursor, width int) (string, int)` — WindowLine slices a single-line input around its cursor so long text scrolls horizontally.
+- `func Wrap(text string, width int) []string` — Wrap breaks text at word boundaries, keeping its own line breaks.
+- `func WrapCells(text string, cursor, width int) ([]string, int, int)` — WrapCells wraps text at word boundaries to width terminal cells, keeping every space, and returns the row and column of the cursor, a rune index, in the result.
+- `func WrapInput(text string, cursor, width int) ([]string, int, int)` — WrapInput breaks editable text at exactly width runes, keeping every space, and returns the cursor's row and column in the result.
+
+### Types
+#### `type Edge`
+Edge is a loop of colours: each goes over into the next, and the last into the first. Around a box it starts at the top left. The zero Edge changes nothing.
+```go
+type Edge struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewEdge(from, to, bg vt.Color, turn float64) Edge` — NewEdge makes the colours readable on bg. turn moves them along the border: 1 is once around.
+- `func NewLoop(colors []vt.Color, part, turn float64) Edge` — NewLoop goes through all of the colours and shows part of them at a time, 1 for the whole loop. turn moves them on: 1 is once through.
+- `func (e Edge) Shown() bool`
+
+#### `type HitZone`
+HitZone records one clickable rectangle painted during the current frame.
+```go
+type HitZone struct {
+	Rect	Rect
+	Scope	string
+	Kind	string
+	ID	string
+	Index	int
+	Sub	int
+}
+```
+
+#### `type Palette`
+Palette holds resolved 24-bit TrueColor semantic tokens for the active theme.
+```go
+type Palette struct {
+	Name		string
+	Bg		vt.Color
+	Surface		vt.Color
+	SurfaceHi	vt.Color
+	Border		vt.Color
+	BorderFocus	vt.Color
+	Accent		vt.Color
+	Focus		vt.Color
+	FocusBg		vt.Color
+	Text		vt.Color
+	TextDim		vt.Color
+	Muted		vt.Color
+	Amber		vt.Color
+	Orange		vt.Color
+	Gold		vt.Color
+	Emerald		vt.Color
+	Jade		vt.Color
+	Teal		vt.Color
+	Lime		vt.Color
+	Cyan		vt.Color
+	Sky		vt.Color
+	Rose		vt.Color
+	Crimson		vt.Color
+	Magenta		vt.Color
+	Orchid		vt.Color
+	Pink		vt.Color
+	Blue		vt.Color
+	Indigo		vt.Color
+	Violet		vt.Color
+	Plum		vt.Color
+	Slate		vt.Color
+	Zinc		vt.Color
+	RunningBg	vt.Color
+	NoProject	vt.Color
+	Incoming	vt.Color
+}
+```
+- `func DefaultPalette() Palette` — DefaultPalette returns the Obsidian Violet palette with an exclusive, high-contrast Focus color.
+- `func PaletteFromMap(name string, props map[string]string) Palette` — PaletteFromMap projects a string token map (bg, surface, accent, focus, focusBg, text, muted, noProject, incoming) into a live Palette.
+- `func (p Palette) DotBlockBg(status, nounColor string) vt.Color` — DotBlockBg gives status precedence over noun colour. A custom theme may assign the focus colours to any of our usual semantic tokens.
+- `func (p Palette) ResolveIndicatorColor(token string) vt.Color` — ResolveIndicatorColor maps a semantic color token name to a Palette RGB color.
+- `func (p Palette) SemanticColor(name string) vt.Color` — SemanticColor resolves a noun/status color name, or a "#RRGGBB" value, into a color. It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
+- `func (p Palette) SpotColor(status string) (vt.Color, bool)` — SpotColor is the colour of a status drawn as a spot: a square in a lane strip, or the word beside one. It is false for a status that has no colour of its own, such as planned.
+- `func (p Palette) StatusColor(status string) vt.Color` — StatusColor resolves a domain status name to its unique semantic Palette color.
+
+#### `type Rect`
+Rect defines a clipped drawing rectangle in terminal cell coordinates.
+```go
+type Rect struct {
+	X	int
+	Y	int
+	W	int
+	H	int
+}
+```
+- `func (r Rect) Contains(x, y int) bool` — Contains reports whether cell coordinate (x, y) lies inside r.
+
+#### `type RichSpan`
+RichSpan is one styled segment of parsed reference text.
+```go
+type RichSpan struct {
+	Text	string
+	Kind	RichTokenKind
+}
+```
+- `func ParseRichText(s string) []RichSpan` — ParseRichText splits s into styled spans (plain prose, Wikipedia-style key terms, settings/identifiers, and keybindings).
+
+#### `type RichTokenKind`
+RichTokenKind classifies an inline span in reference-style text (such as the Changelog).
+```go
+type RichTokenKind int
+```
+
+#### `type Screen`
+Screen is a zero-lag, double-buffered cell framebuffer with minimal run-length ANSI diffing and DEC Mode 2026 synchronized output. Strictly encapsulated.
+```go
+type Screen struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewScreen(w, h int) *Screen` — NewScreen allocates a double-buffered Screen of dimensions w x h.
+- `func (s *Screen) AddHit(z HitZone)` — AddHit registers a clickable hit zone for the current frame.
+- `func (s *Screen) BeginFrame(bg vt.Color)` — BeginFrame clears the back buffer with the background color in one tight loop (zero allocations).
+- `func (s *Screen) BlitVT(r Rect, snap vt.Snapshot, defaultFG, defaultBG vt.Color, showCursor bool)` — BlitVT blits a live VT100 terminal snapshot directly into rectangle r with zero string allocations.
+- `func (s *Screen) BlitVTClipped(full, clip Rect, snap vt.Snapshot, defaultFG, defaultBG vt.Color, showCursor bool)` — BlitVTClipped blits a VT100 snapshot laid out in full, clipped strictly to clip. Cells outside clip or screen bounds are never touched.
+- `func (s *Screen) BlitVTScrimClipped(full, clip Rect, snap vt.Snapshot, textFG, bg, shadeFG vt.Color)` — BlitVTScrimClipped draws a dimmed, frosted locked overlay over clip (mapped from full), faintly preserving underlying VT text while shading empty cells strictly inside clip.
+- `func (s *Screen) CellAt(x, y int) vt.Cell` — CellAt returns the cell drawn into the back buffer, or a zero Cell out of bounds.
+- `func (s *Screen) Clear(bg vt.Color)` — Clear resets the back buffer and frame-local rendered indicator tracking for a new frame.
+- `func (s *Screen) Cursor() (x, y int, visible bool)` — Cursor returns the hardware cursor requested for this frame.
+- `func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold bool) int` — DrawBadge renders a compact semantic pill (" label ") and returns the x after the badge.
+- `func (s *Screen) DrawBox(r Rect, borderFG, fillBG vt.Color, fill bool)` — DrawBox draws a clean rounded box border around rect r and optionally fills its interior.
+- `func (s *Screen) DrawEdge(r Rect, e Edge)` — DrawEdge gives the border cells of r the colours of e. Their signs and background stay.
+- `func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal Palette) int` — DrawFilterChip draws one choice of a filter row, and returns where the next one starts.
+- `func (s *Screen) DrawHLine(x, y, w int, fg, bg vt.Color)` — DrawHLine draws a horizontal subtle divider line.
+- `func (s *Screen) DrawHeavyBox(r Rect, borderFG, fillBG vt.Color, fill bool)` — DrawHeavyBox draws a bold heavy-line box border around rect r and optionally fills its interior.
+- `func (s *Screen) DrawLink(x, y, maxWidth int, text string, link vt.Link, fg, bg vt.Color, attrs vt.Attr) int` — DrawLink draws text clipped to maxWidth cells and attaches an OSC 8 hyperlink to the drawn cells.
+- `func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette)` — DrawModalPreview draws a separated detail pane at the bottom of a modal.
+- `func (s *Screen) DrawRichText(x, y, maxWidth int, text string, baseFG, bg vt.Color, pal Palette) int` — DrawRichText draws reference-styled text inside maxWidth cells, highlighting [[Key Terms]], `settings`/setting IDs, and keybindings distinctly from normal prose (never using pal...
+- `func (s *Screen) DrawScrollBadge(rightX, y, start, rendered, total int, pal Palette, bg vt.Color)` — DrawScrollBadge shows a position such as "↑ 12-34/48 ↓" when rows are out of view.
+- `func (s *Screen) DrawSegmentBar(x, y, width, unitW int, useGap bool, segs []Segment, bg vt.Color) int` — DrawSegmentBar draws segs from x, each unitW cells wide, with one blank cell between them when useGap is set. It stops at x+width and returns the cell after the last one.
+- `func (s *Screen) DrawStarGutter(x, y int, starred bool, bg vt.Color, pal Palette) int` — DrawStarGutter draws the gutter and returns the x after it.
+- `func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int` — DrawText draws a UTF-8 string clipped to maxWidth cells, returning final x position.
+- `func (s *Screen) DrawTruncated(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int` — DrawTruncated draws text truncated with "…" if it exceeds maxWidth.
+- `func (s *Screen) DrawVLine(x, y, h int, fg, bg vt.Color)` — DrawVLine draws a vertical subtle divider line.
+- `func (s *Screen) FillEdge(r Rect, e Edge, inks ...vt.Color)` — FillEdge runs the colours of e over the row r, behind its text. Each letter gets the one of the inks that is easiest to read there. Without inks the letters get the colours.
+- `func (s *Screen) FillRect(r Rect, ch rune, fg, bg vt.Color, attrs vt.Attr)` — FillRect fills a rectangle with a rune and colors.
+- `func (s *Screen) FindHit(scope, kind, id string, index int) (HitZone, bool)` — FindHit returns the topmost hit zone of the frame for one target.
+- `func (s *Screen) Flush(w io.Writer) (int, int, error)` — Flush diffs back vs front and writes minimal ANSI sequences wrapped in DEC Mode 2026 synchronized output in a single write(2) call. Returns (changedCells, bytesWritten, err).
+- `func (s *Screen) HitAt(x, y int) (HitZone, bool)` — HitAt returns the topmost hit zone containing (x, y) from the last rendered frame.
+- `func (s *Screen) HitsAt(x, y int) []HitZone` — HitsAt returns all hit zones containing (x, y), ordered topmost-first.
+- `func (s *Screen) InternLink(l vt.Link) uint32` — InternLink registers l in the screen's link table and returns its 1-based cell Link ID.
+- `func (s *Screen) Invalidate()` — Invalidate forces the next Flush to emit every cell (e.g., after terminal resume).
+- `func (s *Screen) LinkAt(x, y int) (vt.Link, bool)` — LinkAt returns the OSC 8 hyperlink attached to back-buffer cell (x, y), if any.
+- `func (s *Screen) Resize(w, h int)` — Resize reallocates front/back buffers when terminal dimensions change and forces a full paint.
+- `func (s *Screen) SetCell(x, y int, c vt.Cell)` — SetCell writes a single cell into the back buffer with bounds clipping.
+- `func (s *Screen) SetCursor(x, y int, visible bool)` — SetCursor positions the hardware cursor for text editing or attached terminal passthrough.
+- `func (s *Screen) SetLinkRange(x0, x1, y int, l vt.Link)` — SetLinkRange attaches l to cells [x0, x1) on row y.
+- `func (s *Screen) SetLinksEnabled(on bool)` — SetLinksEnabled toggles OSC 8 hyperlink emission during Flush (enabled by default).
+- `func (s *Screen) Size() (int, int)` — Size returns the current (width, height) in cells.
+
+#### `type Segment`
+Segment is one piece of a segmented progress bar.
+```go
+type Segment struct {
+	Rune	rune
+	FG	vt.Color
+	Attr	vt.Attr
+}
+```
 
 
 ## `ofam.dev/o-tui/value` (`package value`)
