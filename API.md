@@ -97,6 +97,157 @@ type Protocol struct {
 ```
 
 
+## `ofam.dev/o-tui/keymap` (`package keymap`)
+
+Package keymap implements data-driven modal key resolution (major modes, stackable minor modes, multi-key chords, `when` guards, ContextChain priority) and keyspace gap/clash an...
+
+### Functions
+- `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts. Supports `flag`, `!flag`, `key==val`, and `key!=val`. Empty expressions are true.
+- `func IsPageScopedWhen(expr string) bool` — IsPageScopedWhen reports whether a When expression constrains the active page or tab.
+- `func ScopeLabel(s Scope) string` — ScopeLabel returns the human-readable name for a ContextChain ring.
+
+### Types
+#### `type Binding`
+Binding maps a key sequence in a major or minor mode (optionally guarded by a `when` expression over Facts) to an action ID and optional static arguments.
+```go
+type Binding struct {
+	ID		string		`json:"id,omitempty"`
+	Key		string		`json:"key"`
+	Mode		string		`json:"mode,omitempty"`
+	Action		string		`json:"action"`
+	Label		string		`json:"label,omitempty"`
+	When		string		`json:"when,omitempty"`
+	Priority	int		`json:"priority,omitempty"`
+	Args		map[string]any	`json:"args,omitempty"`
+}
+```
+
+#### `type Facts`
+Facts holds read-only UI context evaluated by Binding `when` predicates.
+```go
+type Facts struct {
+	MajorMode	string			`json:"majorMode,omitempty"`
+	MinorModes	[]string		`json:"minorModes,omitempty"`
+	Page		string			`json:"page,omitempty"`
+	Flags		map[string]bool		`json:"flags,omitempty"`
+	Strings		map[string]string	`json:"strings,omitempty"`
+}
+```
+- `func (f Facts) Flag(name string) bool` — Flag returns a boolean fact by name.
+- `func (f Facts) String(name string) string` — String returns a string fact by name (handling "page" and "majorMode" directly).
+
+#### `type GapOptions`
+GapOptions configures shell-reserved keys and prefixes for AnalyzeGaps.
+```go
+type GapOptions struct {
+	ShellGlobalKeys		[]string
+	ShellGlobalPrefixes	[]string
+	ShellPrefixSubkeys	map[string][]string
+}
+```
+
+#### `type GapReport`
+GapReport summarizes a live normal-mode keyspace: reserved globals, open key budget, minor-mode encroachments on globals, and chord prefix occlusions.
+```go
+type GapReport struct {
+	GlobalReserved		[]string		`json:"globalReserved"`
+	GlobalPrefixes		[]string		`json:"globalPrefixes"`
+	OpenLower		[]string		`json:"openLower"`
+	MinorOnlyLower		[]string		`json:"minorOnlyLower"`
+	OpenUpper		[]string		`json:"openUpper"`
+	MinorOnlyUpper		[]string		`json:"minorOnlyUpper"`
+	OpenSymbols		[]string		`json:"openSymbols"`
+	OpenCtrl		[]string		`json:"openCtrl"`
+	OpenAlt			[]string		`json:"openAlt"`
+	OpenFunction		[]string		`json:"openFunction"`
+	PrefixBudgets		[]PrefixBudget		`json:"prefixBudgets"`
+	MinorEncroachments	[]MinorEncroachment	`json:"minorEncroachments"`
+	PrefixOcclusions	[]PrefixOcclusion	`json:"prefixOcclusions"`
+}
+```
+- `func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport` — AnalyzeGaps inspects bindings and computes reserved globals, open key budget, minor-mode encroachments, and chord prefix occlusions.
+
+#### `type MatchResult`
+MatchResult describes the result of feeding one terminal key into a Resolver.
+```go
+type MatchResult struct {
+	Matched		bool
+	Pending		bool
+	Cancelled	bool
+	Binding		Binding
+	Sequence	string
+}
+```
+
+#### `type MinorEncroachment`
+MinorEncroachment records a minor-mode binding that shadows a global key or prefix.
+```go
+type MinorEncroachment struct {
+	Mode		string	`json:"mode"`
+	Key		string	`json:"key"`
+	Action		string	`json:"action"`
+	Conflicts	string	`json:"conflicts"`
+}
+```
+
+#### `type Override`
+Override adjusts or disables a default binding by ID, or adds a custom user binding.
+```go
+type Override struct {
+	Binding
+	Disabled	bool	`json:"disabled,omitempty"`
+	Builtin		bool	`json:"builtin,omitempty"`
+}
+```
+
+#### `type PrefixBudget`
+PrefixBudget reports saturation and free 2nd-key slots under one chord prefix.
+```go
+type PrefixBudget struct {
+	Prefix		string		`json:"prefix"`
+	UsedCount	int		`json:"usedCount"`
+	FreeLower	[]string	`json:"freeLower"`
+	FreeUpper	[]string	`json:"freeUpper"`
+	FreeDigits	[]string	`json:"freeDigits"`
+}
+```
+
+#### `type PrefixOcclusion`
+PrefixOcclusion records a shorter binding occluded by a longer chord in a co-occurring mode.
+```go
+type PrefixOcclusion struct {
+	ShortKey	string	`json:"shortKey"`
+	ShortAction	string	`json:"shortAction"`
+	ShortMode	string	`json:"shortMode"`
+	LongKey		string	`json:"longKey"`
+	LongAction	string	`json:"longAction"`
+	LongMode	string	`json:"longMode"`
+}
+```
+
+#### `type Resolver`
+Resolver evaluates Vim major modes, stackable minor modes, and multi-key chords. Strictly encapsulated: zero exported fields.
+```go
+type Resolver struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewResolver(defaults []Binding, overrides []Override) *Resolver` — NewResolver constructs a Resolver from default bindings and optional overrides.
+- `func (r *Resolver) ActiveBindings(f Facts) []Binding` — ActiveBindings returns all bindings eligible under f, ordered by ContextChain rank.
+- `func (r *Resolver) AllBindings() []Binding` — AllBindings returns a snapshot copy of all loaded bindings.
+- `func (r *Resolver) Match(k okey.Key, f Facts) MatchResult` — Match feeds one terminal key into the chord state machine under f.
+- `func (r *Resolver) Pending() string` — Pending returns the active multi-key chord prefix, or empty when idle.
+- `func (r *Resolver) Reload(defaults []Binding, overrides []Override)` — Reload replaces the Resolver's binding table atomically.
+- `func (r *Resolver) ResetPending()` — ResetPending clears any in-progress multi-key chord prefix.
+
+#### `type Scope`
+Scope is one ring of the ContextChain, ordered from most specific outward: this noun -> related -> this page -> global -> other.
+```go
+type Scope int
+```
+- `func BindingScope(b Binding) Scope` — BindingScope classifies a Binding into its ContextChain ring.
+
+
 ## `ofam.dev/o-tui/presenter` (`package presenter`)
 
 Package presenter answers what a view asks about records and about the session, so that views never compute and never see a record.
