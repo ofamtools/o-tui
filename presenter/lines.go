@@ -62,11 +62,18 @@ func (c collection) spans() ([]span, int) {
 	return out, y
 }
 
+func (c collection) maxTopLine(total, height int) int {
+	if c.shape.ScrollPastEnd {
+		return max(0, total-1-c.keepPad(height))
+	}
+	return max(0, total-height)
+}
+
 // scrolled is the first line in view. A new row under the cursor comes into sight with the margin around it
 // and below the rows that are pinned; a jump inside the view moves nothing. While the cursor stays on its
 // row, a part of that row stays in sight, and the line with the caret always does.
 func (c collection) scrolled(rows []span, total, height int) int {
-	at, top, most := rows[c.at], c.state.TopLine, max(0, total-height)
+	at, top, most := rows[c.at], c.state.TopLine, c.maxTopLine(total, height)
 	far := c.at - c.state.SettledAt
 	switch settled := c.state.Settled; {
 	case c.shape.Tall.Caret != "" && c.data.Value(c.visible[c.at], c.shape.Tall.Caret).Kind() == value.Int:
@@ -78,12 +85,14 @@ func (c collection) scrolled(rows []span, total, height int) int {
 		} else if at.from >= top+height {
 			top = at.from - height + 1
 		}
+		if c.shape.ScrollPastEnd {
+			if over := len(c.pins(rows, top, height, height)); at.to <= top+over {
+				top = at.from - over
+			}
+		}
 	case settled != "" && (far > 1 || far < -1) && at.from >= top && at.to <= top+height:
 	default:
-		pad := 0
-		if height > 2 {
-			pad = max(0, min(c.shape.Scrolloff, (height-1)/2))
-		}
+		pad := c.keepPad(height)
 		if at.from < top+pad {
 			top = at.from - pad
 		} else if at.from >= top+height-pad {
@@ -172,7 +181,7 @@ func (c *collection) nudge(by, height int) bool {
 	rows, total := c.spans()
 	at, top, by := rows[c.at], c.state.TopLine, c.clamp(c.at+by)-c.at
 	switch {
-	case (by == 1 || by == 0 && c.at == len(rows)-1) && at.to > top+height && top < total-height:
+	case (by == 1 || by == 0 && c.at == len(rows)-1) && at.to > top+height && top < c.maxTopLine(total, height):
 		c.state.TopLine++
 	case (by == -1 || by == 0 && c.at == 0) && at.from < top && top > 0:
 		c.state.TopLine--

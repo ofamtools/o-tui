@@ -87,16 +87,17 @@ type Dataset interface {
 // Shape names the properties that a collection arranges its rows by. The zero value is a plain list with one
 // line for each row.
 type Shape struct {
-	Find         string // the property that the filter looks in; "title" when empty
-	Lines        string // how many lines a row has; one when it does not say
-	Group        string // a new section begins where this property changes
-	Heading      string // a section has a heading where this property is not empty
-	HeadingLines int
-	Gap          int  // empty lines above a section
-	Sticky       bool // the first row in sight has the heading of its section again
-	Scrolloff    int  // rows to keep in sight around the cursor
-	Outline      OutlineRules
-	Tall         TallRows
+	Find          string // the property that the filter looks in; "title" when empty
+	Lines         string // how many lines a row has; one when it does not say
+	Group         string // a new section begins where this property changes
+	Heading       string // a section has a heading where this property is not empty
+	HeadingLines  int
+	Gap           int  // empty lines above a section
+	Sticky        bool // the first row in sight has the heading of its section again
+	Scrolloff     int  // rows to keep in sight around the cursor
+	ScrollPastEnd bool // keep scrolling past the last row until only scrolloff rows stay in sight
+	Outline       OutlineRules
+	Tall          TallRows
 }
 
 // OutlineRules say how an outline folds.

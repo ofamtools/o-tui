@@ -405,6 +405,7 @@ type Shape struct {
 	Gap		int
 	Sticky		bool
 	Scrolloff	int
+	ScrollPastEnd	bool
 	Outline		OutlineRules
 	Tall		TallRows
 }
