@@ -14,5 +14,12 @@ Complete, zero-BubbleTea declarative TUI engine for the o-family:
 - `screen` — diffing terminal cell framebuffer, hit-testing, rich text, palettes, segment bars, and list drawing
 - `fb` — layer-aware framebuffer blitting `renderer` cell grids onto `screen.Screen`
 - `host` — declarative `ViewNode` page host (component expansion, cursor/scroll/fold lifecycle, persistence, hit zones, and custom canvas painters)
+- `pill` — generic pill/chip primitive (badge, inline, compact, block, and button variants, windowed strips, wrapped grids, hit zones, and zero-width inline markers)
+- `notice` — reusable 1-row semantic flash banners
+- `confirm` — confirmation dialog with safe Cancel default, settle timer, unread scroll gate, and explicit choice enforcement
+- `searchbox` — interactive filter buffer, generic match/span primitives, and non-Focus semantic match highlighting
+- `composer` — multi-line prompt editor with history, keyed drafts, generic metadata slots, expand/collapse modes, and rich inline pills
+- `input` — text-entry prompt dialog with scrollable context and wrapped Vim/Readline editor
+- `reader` — scrollable framed Markdown/plain-text reader with toggleable formatting and pluggable custom layout hooks
 
 See [API.md](API.md) for the stripped-down agent-readable API reference.

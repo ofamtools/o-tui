@@ -2,6 +2,267 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-tui/composer` (`package composer`)
+
+Package composer provides a multi-line prompt editor with prompt history, keyed drafts, generic metadata slots, expand/collapse modes, and rich inline pill rendering.
+
+### Constants
+```go
+const (
+	ExpandInsert	= "insert"	// stay 1 line in normal mode; expand only while Typing (default)
+	ExpandFocus	= "focus"	// stay 1 line when unfocused; expand when focused (normal or insert)
+	ExpandAlways	= "always"	// expand whenever content spans multiple lines (still 1 line if single-line/empty)
+)
+```
+
+### Functions
+- `func DrawCompactRichLine(sc *screen.Screen, x, y, w int, text string, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal screen.Palette, pills Pills)` — DrawCompactRichLine renders a single compact line (with "(+NL)" when text spans multiple lines) and styles inline tokens as compact pills.
+- `func DrawCompactRichOverflow(sc *screen.Screen, x, y, w int, line RichLine, extra int, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal screen.Palette)` — DrawCompactRichOverflow renders an already-wrapped RichLine with a trailing "… (+NL)" overflow badge.
+- `func DrawCompactRichPreview(sc *screen.Screen, x, y, w int, first string, extra int, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal screen.Palette, pills Pills)` — DrawCompactRichPreview renders a collapsed first-line preview with optional "(+NL)" badge, displaying inline tokens as compact pills.
+- `func DrawRichLine(sc *screen.Screen, x, y, w int, line RichLine, fg, bg vt.Color, attrs vt.Attr, pal screen.Palette) int` — DrawRichLine renders a single RichLine, styling inline pills with a semantic non-Focus badge.
+
+### Types
+#### `type Box`
+Box holds one composer's editable prompt, history, keyed drafts, and generic metadata slots.
+```go
+type Box struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New() *Box` — New creates an empty composer Box.
+- `func (b *Box) CanUndo() bool`
+- `func (b *Box) Caret() (at, textLen int)`
+- `func (b *Box) ClampNormal()`
+- `func (b *Box) Clear()`
+- `func (b *Box) ClearDraft(key string)`
+- `func (b *Box) ClearMeta(key string)` — ClearMeta empties a metadata slot and marks it as explicitly cleared.
+- `func (b *Box) Draft(key string) string`
+- `func (b *Box) Draw(sc *screen.Screen, area screen.Rect, pal screen.Palette, info Info) int` — Draw paints the composer at the top of area on sc using pal and returns the rows used.
+- `func (b *Box) Edit(op string) bool` — Edit applies a readline operation, stepping prompt history on previous/next.
+- `func (b *Box) Height(contentW int, compact bool) int` — Height is the box height in terminal rows for contentW columns under default settings.
+- `func (b *Box) HeightFor(contentW int, info Info) int` — HeightFor is the box height in terminal rows for contentW columns under info's expansion rules.
+- `func (b *Box) History() []string` — History returns a copy of recent prompts up to the configured history limit.
+- `func (b *Box) Insert(text string)`
+- `func (b *Box) Keep() Kept` — Keep snapshots the composer's metadata, cleared flags, caret, and keyed drafts.
+- `func (b *Box) Len() int`
+- `func (b *Box) Load(text string, history []string)` — Load restores a saved draft text and prompt history.
+- `func (b *Box) Meta(key string) string` — Meta returns the value stored in a named metadata slot (empty string if unset).
+- `func (b *Box) MetaCleared(key string) bool` — MetaCleared reports whether a metadata slot was explicitly cleared by the user.
+- `func (b *Box) RecordHistory(text string)` — RecordHistory appends a non-empty prompt unless it duplicates the latest entry.
+- `func (b *Box) ReplaceBeforeCaret(back int, text string)` — ReplaceBeforeCaret atomically replaces back runes before the cursor with text.
+- `func (b *Box) ResetAfterSubmit(clearText bool, clearMetaKeys ...string)` — ResetAfterSubmit optionally clears the prompt text and resets the listed metadata keys.
+- `func (b *Box) ResetMeta(key string)` — ResetMeta empties a metadata slot and resets its explicitly-cleared flag.
+- `func (b *Box) Return(to Kept)` — Return restores metadata, cleared flags, caret, and keyed drafts from to.
+- `func (b *Box) SaveDraft(key string)`
+- `func (b *Box) Set(text string)`
+- `func (b *Box) SetMaxHistory(n int)` — SetMaxHistory sets the maximum number of retained history entries (must be > 0).
+- `func (b *Box) SetMeta(key, val string)` — SetMeta stores a trimmed value in a named metadata slot and clears its explicitly-cleared flag.
+- `func (b *Box) SetMetaRaw(key, val string)` — SetMetaRaw stores val verbatim in a named metadata slot and clears its explicitly-cleared flag.
+- `func (b *Box) StepHistory(delta int) bool` — StepHistory walks backward (delta < 0) or forward (delta > 0) through saved prompts.
+- `func (b *Box) Text() string`
+- `func (b *Box) TextAroundCaret() (before, after string)` — TextAroundCaret returns the buffer text strictly before and after the current cursor.
+- `func (b *Box) Type(r rune)`
+- `func (b *Box) VimMotion(key string, count int) (consumed, enterInsert bool)` — VimMotion applies a normal-mode Vim motion or edit to the prompt buffer.
+
+#### `type FooterPill`
+FooterPill describes one labeled status/selector pill rendered along the composer's bottom strip.
+```go
+type FooterPill struct {
+	Prefix		string
+	Value		string
+	Fallback	string
+	Limit		int
+	Tone		string
+	Color		vt.Color
+	Hit		screen.HitZone
+}
+```
+
+#### `type Info`
+Info supplies display configuration, mode flags, inline pills, and footer pills for drawing Box.
+```go
+type Info struct {
+	Typing			bool
+	Focused			bool
+	Compact			bool
+	ExpandMode		string
+	DisableCompactFields	bool
+	DisableVisualLines	bool
+	Pills			Pills
+	Placeholder		string
+	Hint			string
+	NormalBadge		string
+	InsertBadge		string
+	FooterPills		[]FooterPill
+	HideFooter		bool
+	MaxVisibleLines		int
+}
+```
+
+#### `type Kept`
+Kept captures transient composer state (metadata slots, caret offset, keyed drafts) for persistence across restarts or page reloads.
+```go
+type Kept struct {
+	Meta	map[string]string	`json:"meta,omitempty"`
+	Cleared	map[string]bool		`json:"cleared,omitempty"`
+	Caret	int			`json:"caret,omitempty"`
+	Drafts	map[string]string	`json:"drafts,omitempty"`
+}
+```
+
+#### `type Pills`
+Pills resolves inline pill tokens in editable text. The zero value renders text as-is.
+```go
+type Pills struct {
+	// contains filtered or unexported fields
+}
+```
+- `func DefaultPills() Pills` — DefaultPills returns a Pills resolver with standard @/path file attachment pills enabled.
+- `func NewPills(finders ...TokenFinder) Pills` — NewPills creates a Pills resolver composed from one or more TokenFinders.
+- `func (p Pills) Plain(text string) string` — Plain replaces inline pill tokens in text with their display labels.
+- `func (p Pills) Tokens(text string) []Token` — Tokens collects non-overlapping inline tokens across all configured finders in rune order.
+- `func (p Pills) WithFinder(fn TokenFinder) Pills` — WithFinder returns a copy of p with fn appended.
+
+#### `type RichLine`
+RichLine is one wrapped display row mixing plain text and compact inline pills.
+```go
+type RichLine struct {
+	Segments []TextSegment
+}
+```
+- `func WrapRichInput(text string, cursor, width int, pills Pills) ([]RichLine, int, int)` — WrapRichInput wraps editable text to width columns, projecting inline pill tokens as compact pills while keeping the underlying text buffer unchanged.
+
+#### `type TextSegment`
+TextSegment is a single styled run within a RichLine.
+```go
+type TextSegment struct {
+	Text	string
+	IsPill	bool
+	Raw	string
+	Tone	string
+}
+```
+
+#### `type Token`
+Token describes one inline pill span inside an editable text buffer (such as an @/path file attachment or an app-defined inline reference). Start and End are rune offsets.
+```go
+type Token struct {
+	Start	int
+	End	int
+	Raw	string
+	Path	string
+	Label	string
+	Tone	string
+}
+```
+- `func FindFileTokens(text string) []Token` — FindFileTokens locates all whitespace-delimited @/<abs_path> or @~/<path> tokens in text and returns them as bracketed inline pill Tokens.
+
+#### `type TokenFinder`
+TokenFinder locates inline pill tokens inside text.
+```go
+type TokenFinder func(text string) []Token
+```
+
+
+## `ofam.dev/o-tui/confirm` (`package confirm`)
+
+Package confirm is a reusable confirmation dialog for destructive or guarded actions, focusing Cancel by default so an accidental Enter stays safe, with optional settle delay, s...
+
+### Types
+#### `type Accepted`
+Accepted is emitted when the user confirms the action.
+```go
+type Accepted struct {
+}
+```
+
+#### `type Cancelled`
+Cancelled is emitted when the user cancels the confirmation dialog.
+```go
+type Cancelled struct {
+}
+```
+
+#### `type Dialog`
+Dialog holds the private state of an open confirmation dialog.
+```go
+type Dialog struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(o Options) *Dialog` — New creates a confirmation Dialog with Cancel selected by default unless DefaultConfirm is set on a non-destructive confirmation.
+- `func (d *Dialog) Accent(pal screen.Palette) vt.Color` — Accent is the colour of the dialog's border, badge and focused confirm button.
+- `func (d *Dialog) Choice() int`
+- `func (d *Dialog) Click(kind string, index int)` — Click handles a mouse click on a dialog hit zone.
+- `func (d *Dialog) Command(name string) Event` — Command handles one named command ("confirm", "cancel", "submit", "toggle") and returns Accepted, Cancelled, Status, or nil.
+- `func (d *Dialog) Confirming() bool`
+- `func (d *Dialog) Cursor() host.Cursor` — Cursor describes the dialog's scrollable body cursor when Long, or its 2-button choice cursor.
+- `func (d *Dialog) Draw(scr *screen.Screen, box screen.Rect, pal screen.Palette)` — Draw paints the confirmation dialog into box on scr using pal, registering modal choice hit zones.
+- `func (d *Dialog) Height(w int) int` — Height is how many lines a box of this width needs to show the whole text.
+- `func (d *Dialog) LineCount() int`
+- `func (d *Dialog) Long() bool` — Long reports whether the dialog body requires scrolling at its current size.
+- `func (d *Dialog) Place(w, h int)` — Place updates the dialog's viewport dimensions and re-wraps text if width changed.
+- `func (d *Dialog) Placed() bool` — Placed reports whether the dialog knows its viewport dimensions.
+- `func (d *Dialog) Pressed(key string, now time.Time)` — Pressed records every key press before the dialog handles it. Repeating the same key requires twice the settle duration to guard against key-repeat accidents.
+- `func (d *Dialog) Rows() int` — Rows reports how many body lines are currently visible.
+- `func (d *Dialog) Select(index int)` — Select scrolls the body when Long, or chooses a button index otherwise.
+- `func (d *Dialog) SetChoice(idx int)`
+- `func (d *Dialog) Shown(now time.Time)` — Shown records when the dialog first appeared on screen. Only the first call counts.
+- `func (d *Dialog) StepChoice(step int)`
+- `func (d *Dialog) Toggle()`
+- `func (d *Dialog) Top() int`
+- `func (d *Dialog) Unread() bool` — Unread reports whether part of the body text has never been visible on screen.
+
+#### `type Event`
+Event is an outcome returned by Dialog.Command.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default normal-mode key binding for a confirmation dialog.
+```go
+type KeyBinding struct {
+	Key	string
+	Mode	string
+	Command	string
+}
+```
+- `func DefaultKeys() []KeyBinding` — DefaultKeys returns the standard confirmation dialog key bindings.
+
+#### `type Options`
+Options configures a new confirmation Dialog.
+```go
+type Options struct {
+	Title		string
+	Badge		string
+	TargetLabel	string
+	TargetMeta	string
+	TargetIcon	string
+	TargetColor	string
+	Body		string
+	ConfirmLabel	string
+	CancelLabel	string
+	HardDanger	bool
+	DefaultConfirm	bool
+
+	Settle	time.Duration
+
+	ByChoice	bool
+}
+```
+
+#### `type Status`
+Status is emitted when confirmation is blocked (unread text, settle delay, or ByChoice).
+```go
+type Status struct {
+	Text string
+}
+```
+
+
 ## `ofam.dev/o-tui/fb` (`package fb`)
 
 Package fb puts grids of cells on the screen of internal/render, which writes only what changed. It is the one part of the engine that knows that screen.
@@ -311,6 +572,109 @@ Word is a styled span in a multi-color text run.
 type Word struct {
 	Text, Tone, Weight	string
 	Bold, Cut		bool
+}
+```
+
+
+## `ofam.dev/o-tui/input` (`package input`)
+
+Package input is a reusable text-entry dialog with scrollable context (title, body, hint) above a divider and a wrapped multi-line Vim/Readline editor with inline pill support.
+
+### Constants
+```go
+const (
+	ExpandInsert	= composer.ExpandInsert	// stay 1 line in normal mode; expand in insert mode as text grows (default)
+	ExpandFocus	= composer.ExpandFocus	// expand when focused (normal or insert) as text grows
+	ExpandAlways	= composer.ExpandAlways	// expand whenever content spans multiple lines (still 1 line if single-line/empty)
+)
+```
+
+### Types
+#### `type Cancelled`
+Cancelled is emitted when the user cancels the dialog.
+```go
+type Cancelled struct {
+	Text string
+}
+```
+
+#### `type Dialog`
+Dialog holds the private state of a text-entry prompt dialog.
+```go
+type Dialog struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(ask Prompt) *Dialog` — New creates a Dialog starting in insert mode with ask.Text loaded.
+- `func (d *Dialog) Caret() int` — Caret returns the current rune offset of the cursor.
+- `func (d *Dialog) CaretMotion(key string, count int) (consumed, enterInsert bool)` — CaretMotion executes a Vim normal-mode motion or edit and switches to insert mode when requested.
+- `func (d *Dialog) Command(name string) Event` — Command handles one named command ("normal", "newline", "space", "submit", "cancel").
+- `func (d *Dialog) Cursor() host.Cursor` — Cursor describes the scrollable context cursor when in normal mode (zero when editing).
+- `func (d *Dialog) Draw(s *screen.Screen, box screen.Rect, pal screen.Palette, opts Options)` — Draw paints the input dialog inside box on s using pal and opts.
+- `func (d *Dialog) Edit(op string) bool` — Edit applies a readline editing operation (e.g. "start", "end", "kill-start", "newline").
+- `func (d *Dialog) Editing() bool` — Editing reports whether the dialog is currently in insert mode.
+- `func (d *Dialog) EditorHeight(width, maxH int, opts Options) int` — EditorHeight returns how many terminal rows the editor box occupies for width columns within at most maxH available rows.
+- `func (d *Dialog) InsertText(s string)` — InsertText inserts s at the current cursor position.
+- `func (d *Dialog) Len() int` — Len returns the buffer length in runes.
+- `func (d *Dialog) ReplaceBeforeCaret(back int, text string)` — ReplaceBeforeCaret atomically replaces back runes before the cursor with text.
+- `func (d *Dialog) Select(index int)` — Select scrolls the context section to line index.
+- `func (d *Dialog) Settle(w, h int, visualLines bool)` — Settle updates layout dimensions and visual-line wrapping, clamping context scroll.
+- `func (d *Dialog) Text() string` — Text returns the verbatim underlying text buffer content.
+- `func (d *Dialog) TextAroundCaret() (before, after string)` — TextAroundCaret returns the text strictly before and after the current cursor position.
+- `func (d *Dialog) Title() string` — Title returns the prompt's title.
+- `func (d *Dialog) Top() int` — Top returns the first visible line index of the context section.
+- `func (d *Dialog) Type(r rune)` — Type inserts a single rune at the current cursor position.
+
+#### `type Event`
+Event is an outcome returned by Dialog.Command.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default dialog key binding.
+```go
+type KeyBinding struct {
+	Key	string
+	Mode	string
+	When	string
+	Command	string
+	Caret	string
+}
+```
+- `func DefaultKeys() []KeyBinding` — DefaultKeys returns the standard input dialog key bindings (insert + normal mode + paste enter).
+
+#### `type Options`
+Options configures frame-level editor rendering and opt-out behaviors.
+```go
+type Options struct {
+	CompactFields	bool
+	VisualLines	bool
+	Pills		composer.Pills
+}
+```
+- `func DefaultOptions() Options` — DefaultOptions returns Options with compact fields, visual lines, and file pills enabled.
+
+#### `type Prompt`
+Prompt configures the dialog's title, supporting context, initial text, and expansion mode.
+```go
+type Prompt struct {
+	Title		string
+	Body		string
+	Hint		string
+	Text		string
+	Placeholder	string
+	ExpandMode	string
+}
+```
+
+#### `type Submitted`
+Submitted is emitted when the user submits the dialog text.
+```go
+type Submitted struct {
+	Text string
 }
 ```
 
@@ -802,6 +1166,125 @@ Package nearest finds the names that are closest to a mistyped one, for error me
 - `func Possible(name string, names []string) string` — Possible is the end of an error message: what there is, the closest names first.
 
 
+## `ofam.dev/o-tui/notice` (`package notice`)
+
+Package notice renders reusable top flash banners for forms, dropdowns, and pickers.
+
+### Constants
+```go
+const (
+	ToneRose	= "rose"
+	ToneAmber	= "amber"
+	ToneCyan	= "cyan"
+	ToneEmerald	= "emerald"
+)
+```
+
+### Functions
+- `func Draw(sc *screen.Screen, x, y, w int, msg, tone string, pal screen.Palette) int` — Draw paints a 1-row high-contrast flash banner at (x, y) and returns the next Y coordinate.
+- `func Height(msg string) int` — Height reports how many terminal rows a notice banner occupies (0 or 1).
+- `func Text(msg, tone string) string` — Text formats msg with a tone-matched icon prefix, or returns "" when empty.
+
+
+## `ofam.dev/o-tui/pill` (`package pill`)
+
+Package pill renders reusable terminal pills, chips, strips, wrapped pill grids, and zero-width inline pill spans with clickable screen.HitZone emission and strict pal.Focus exc...
+
+### Functions
+- `func AccentColors(pal screen.Palette) (fg, bg vt.Color)` — AccentColors returns a high-contrast semantic pill foreground and background pair that never collides with pal.Focus or pal.FocusBg.
+- `func CarryInline(lines []string) []string` — CarryInline closes any inline pill left open at the end of a wrapped line and re-opens it at the beginning of the next line so each line can be painted independently.
+- `func Draw(s *screen.Screen, x, y, maxX int, p Pill, st Style, pal screen.Palette) int` — Draw paints a single pill at (x, y) within [x, maxX), registers p.Hit when p.Hit.Kind != "", and returns the column immediately after the painted pill (or x if nothing was drawn).
+- `func DrawInline(scr *screen.Screen, x, y, w int, line string, look InlineLook, pal screen.Palette) int` — DrawInline paints a line encoded with EncodeInline inside [x, x+w), emitting hit zones for resolved pills, and returns the ending column.
+- `func DrawStrip(s *screen.Screen, x, y, maxW int, pills []Pill, st Style, opts StripOptions, pal screen.Palette) (endX int, drawn int)` — DrawStrip paints a single-row horizontal strip of pills inside [x, x+maxW), keeping opts.FocusIdx in view, drawing left/right overflow indicators, and registering hit zones for ...
+- `func DrawWrapped(s *screen.Screen, area screen.Rect, pills []Pill, st Style, pal screen.Palette) (rows int, drawn int)` — DrawWrapped paints pills wrapped across multiple rows inside area, registering a screen.HitZone for each rendered pill.
+- `func EncodeInline(index int, alt bool, label string) string` — EncodeInline wraps label in zero-width inline markers tagged with index (>= 0). When alt is true, the alternate (e.g. file attachment) marker is emitted instead of an index.
+- `func FormatText(p Pill, st Style) string` — FormatText builds the visible text string of p under st, applying MaxWidth truncation, icon prefixing, brackets, and horizontal padding.
+- `func HasInline(line string) bool` — HasInline reports whether line contains any encoded inline pill markers.
+- `func Measure(p Pill, st Style) int` — Measure returns the terminal cell width of p rendered under st.
+- `func MeasureStrip(pills []Pill, maxW int, st Style, opts StripOptions) (width, start, end int, suffix string)` — MeasureStrip computes the horizontal window [start, end) of pills that fits within maxW, preserving opts.FocusIdx when set, along with the exact cell width and overflow suffix.
+- `func MeasureWrapped(pills []Pill, width int, st Style) int` — MeasureWrapped reports how many vertical rows pills need when wrapped across width columns.
+- `func NonFocusColor(preferred, fallback vt.Color, pal screen.Palette) vt.Color` — NonFocusColor returns preferred when it is set and distinct from pal.Focus and pal.FocusBg; otherwise it falls back to fallback or another safe palette color.
+- `func ResolveColors(p Pill, st Style, pal screen.Palette) (fg, bg vt.Color, attrs vt.Attr)` — ResolveColors computes the foreground, background, and text attributes for p under st and pal. pal.Focus is used exclusively when p.Focused is true.
+- `func ShortFileName(base string) string` — ShortFileName strips a leading YYYYMMDD-HHMMSS-<8hex>- timestamp (if present) and shortens long file basenames while preserving their extension.
+- `func SingleCellGlyph(raw string) rune` — SingleCellGlyph normalizes raw to a single-cell rune (or '•' if wide, ' ' if empty).
+- `func StripFileStamp(base string) string` — StripFileStamp turns "20261224-165439-a1b2c3d4-diagram.png" into "diagram.png" and "clipboard-20261224-165439-a1b2c3d4.png" into "clipboard-a1b2c3d4.png".
+- `func StripInline(line string) string` — StripInline removes all zero-width inline pill marker runes from line.
+
+### Types
+#### `type FileToken`
+FileToken describes one whitespace-delimited @/path or @~/path file attachment mention in text. Start and End are byte offsets into text.
+```go
+type FileToken struct {
+	Start, End	int
+	Path, Label	string
+}
+```
+- `func FindFileTokens(text string) []FileToken` — FindFileTokens locates all whitespace-delimited @/<abs_path> or @~/<path> tokens in text.
+
+#### `type InlineLook`
+InlineLook configures how DrawInline paints plain text and embedded inline pills.
+```go
+type InlineLook struct {
+	FG, BG	vt.Color
+	Attrs	vt.Attr
+	Cut	bool
+
+	Plain	func(x, y, w int, text string) int
+
+	Resolve	func(index int, alt bool, label string, pal screen.Palette) (fg, bg vt.Color, attrs vt.Attr, hit screen.HitZone)
+}
+```
+
+#### `type Pill`
+Pill describes one renderable pill or chip.
+```go
+type Pill struct {
+	Label		string
+	Icon		string
+	Tone		string
+	FG, BG		vt.Color
+	Focused		bool
+	Emphasized	bool
+	Muted		bool
+	MaxWidth	int
+	Hit		screen.HitZone
+}
+```
+
+#### `type StripOptions`
+StripOptions configures horizontal windowing and overflow for DrawStrip and MeasureStrip.
+```go
+type StripOptions struct {
+	MaxItems	int
+	FocusIdx	int
+}
+```
+
+#### `type Style`
+Style configures how Draw, DrawStrip, and DrawWrapped paint pills.
+```go
+type Style struct {
+	Variant		Variant
+	Bold		bool
+	Underline	bool
+	Brackets	bool
+	PadX		int
+	RowBG		vt.Color
+	Gap		int
+	LineGap		int
+	AllowTruncate	bool
+	OverflowFmt	string
+	ScrollLeft	string
+}
+```
+
+#### `type Variant`
+Variant selects the visual presentation of a Pill.
+```go
+type Variant int
+```
+
+
 ## `ofam.dev/o-tui/presenter` (`package presenter`)
 
 Package presenter answers what a view asks about records and about the session, so that views never compute and never see a record.
@@ -1050,6 +1533,140 @@ type TallRows struct {
 	Pins		int
 }
 ```
+
+
+## `ofam.dev/o-tui/reader` (`package reader`)
+
+Package reader provides a scrollable framed document/file viewer built on ofam.dev/o-tui/markdown and ofam.dev/o-tui/screen, with plain/formatted toggling, pluggable custom form...
+
+### Functions
+- `func DetectFormat(doc Document) string` — DetectFormat infers a format label from doc.Format or doc.Path ("markdown" or "text").
+
+### Types
+#### `type Action`
+Action requests a host-handled action (such as "copy_path" or "open") for Path.
+```go
+type Action struct {
+	Name	string
+	Path	string
+}
+```
+
+#### `type BuiltinContent`
+BuiltinContent is the default Content implementation returned by DefaultLayout.
+```go
+type BuiltinContent struct {
+	// contains filtered or unexported fields
+}
+```
+- `func (c BuiltinContent) Draw(scr *screen.Screen, i, x, y, w int, fg, bg vt.Color, pal screen.Palette)` — Draw paints line i into [x, x+w) on scr.
+- `func (c BuiltinContent) Format() string`
+- `func (c BuiltinContent) Len() int`
+- `func (c BuiltinContent) Line(i int) Line`
+
+#### `type Close`
+Close requests closing the reader view.
+```go
+type Close struct {
+}
+```
+
+#### `type Content`
+Content is a laid-out scrollable line sequence rendered by View.
+```go
+type Content interface {
+	Format() string
+	Len() int
+	Draw(scr *screen.Screen, i, x, y, w int, fg, bg vt.Color, pal screen.Palette)
+}
+```
+- `func DefaultLayout(doc Document, width int, plain bool) Content` — DefaultLayout renders doc using ofam.dev/o-tui/markdown when formatted as Markdown, or wrapped plain lines when plain is true or the document is plain text.
+
+#### `type Document`
+Document is the content shown by a View. Truncated indicates the source continues beyond Text.
+```go
+type Document struct {
+	Path		string
+	Title		string
+	Subtitle	string
+	Format		string
+	Text		string
+	Truncated	bool
+	TruncatedNote	string
+}
+```
+
+#### `type Event`
+Event is an outcome returned by View.Command.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default normal-mode key binding for the reader.
+```go
+type KeyBinding struct {
+	Key	string
+	Mode	string
+	Command	string
+}
+```
+- `func DefaultKeys() []KeyBinding` — DefaultKeys returns the standard reader key bindings.
+
+#### `type LayoutFunc`
+LayoutFunc lays out doc for width columns, returning rendered Content. When plain is true, the formatter should show text as written.
+```go
+type LayoutFunc func(doc Document, width int, plain bool) Content
+```
+
+#### `type Line`
+Line is one laid-out visual line produced by DefaultLayout.
+```go
+type Line struct {
+	Text	string
+	Spans	[]markdown.Span
+	Tone	string
+	Bold	bool
+	Italic	bool
+	Raised	bool
+	Rule	bool
+}
+```
+
+#### `type Options`
+Options configures a reader View.
+```go
+type Options struct {
+	Plain		bool
+	Layout		LayoutFunc
+	FooterHints	string
+}
+```
+
+#### `type View`
+View holds the private state of a scrollable document reader.
+```go
+type View struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(doc Document, opts Options) *View` — New creates a reader View for doc configured by opts.
+- `func (v *View) Chosen() bool` — Chosen reports whether the user has explicitly toggled plain/formatted mode.
+- `func (v *View) Command(name string) Event` — Command executes a named reader command ("close", "switch", "page_down", "page_up", "copy_path", "open").
+- `func (v *View) Cursor() host.Cursor` — Cursor describes the scrollable viewport for standard list motions (j/k/G/gg/ctrl+d/ctrl+u).
+- `func (v *View) Draw(scr *screen.Screen, r screen.Rect, pal screen.Palette)` — Draw paints the framed reader into r on scr using pal.
+- `func (v *View) ForceRelayout()` — ForceRelayout re-runs layout at the current width (e.g. when a host style setting changed).
+- `func (v *View) LineCount() int` — LineCount returns the total number of laid-out lines.
+- `func (v *View) PageDown()` — PageDown advances by one viewport height minus one overlap row.
+- `func (v *View) PageUp()` — PageUp moves backward by one viewport height minus one overlap row.
+- `func (v *View) Plain() bool` — Plain reports whether the reader is currently showing unformatted plain text.
+- `func (v *View) ScrollTo(top int)` — ScrollTo clamps and sets the top visible line index.
+- `func (v *View) Select(index int)` — Select sets the top visible line index.
+- `func (v *View) SetPlain(plain bool)` — SetPlain updates plain mode unless the user already toggled it explicitly.
+- `func (v *View) Settle(w, h int)` — Settle updates viewport dimensions and lays out content if width changed.
+- `func (v *View) Top() int` — Top returns the 0-based index of the first visible line.
 
 
 ## `ofam.dev/o-tui/renderer` (`package renderer`)
@@ -1341,6 +1958,98 @@ type StatusTable struct {
 }
 ```
 - `func NewStatusTable(lookup func(string) (string, bool)) *StatusTable` — NewStatusTable builds an immutable StatusTable backed by lookup.
+
+
+## `ofam.dev/o-tui/searchbox` (`package searchbox`)
+
+Package searchbox provides an interactive search/filter input buffer, generic match/span primitives, and non-Focus semantic match highlighting over screen.Screen.
+
+### Constants
+```go
+const OpModeChanged = "mode-changed"
+```
+
+### Functions
+- `func DrawHighlighted( sc *screen.Screen, x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr, spans []Span, pal screen.Palette, highlight bool, ) int` — DrawHighlighted draws text truncated to maxWidth cells while highlighting any rune positions covered by spans using a non-Focus semantic style.
+- `func Found[T any](items []T, match func(T) bool) []int` — Found returns the slice indices of items for which match returns true.
+- `func HighlightStyle(fg, bg vt.Color, attrs vt.Attr, pal screen.Palette) (vt.Color, vt.Color, vt.Attr)` — HighlightStyle returns a high-contrast semantic highlight style (fg, bg, attrs) that NEVER collides with the exclusive pal.Focus accent color.
+- `func MarkArea(sc *screen.Screen, area screen.Rect, without []screen.Rect, spans func(string) []Span, pal screen.Palette)` — MarkArea highlights spans found in each already-drawn line of area, skipping any excluded rectangles in without (such as embedded terminals).
+- `func MarkMatches(sc *screen.Screen, x, y, maxWidth int, text string, spans []Span, pal screen.Palette)` — MarkMatches overlays match highlight styling onto already-drawn cells starting at (x, y). text must match the runes painted at (x, y) (e.g., after painting pills or custom spans).
+- `func Matches(m Matcher, text, title string, more ...string) bool` — Matches tests title and secondary strings against m.
+- `func SpanContains(spans []Span, runeIndex int) bool` — SpanContains reports whether runeIndex falls within any span in spans.
+- `func TypeRune(buf *textedit.Buffer, r rune) bool` — TypeRune edits a filter buffer, ignoring a repeated search opener ('/') on an empty buffer. At the start, typing \/ enters a single literal slash.
+
+### Types
+#### `type Box`
+Box holds a page's private search text buffer.
+```go
+type Box struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New() *Box` — New creates an empty search Box.
+- `func (b *Box) Caret() int` — Caret returns the current rune offset of the editing caret.
+- `func (b *Box) Clear()` — Clear empties the search buffer.
+- `func (b *Box) Do(in Input) bool` — Do applies an editing event and reports whether matching rows may have changed (so callers can return cursor focus to the first row). Clearing or pasting returns false.
+- `func (b *Box) Return(text string)` — Return restores kept text into the box with the caret at the end.
+- `func (b *Box) State() State` — State returns the current text and caret snapshot for rendering.
+- `func (b *Box) Text() string` — Text returns the current search query.
+
+#### `type Input`
+Input represents one editing event delivered to Box.Do.
+```go
+type Input struct {
+	Rune	rune
+	Paste	string
+	Op	string
+}
+```
+
+#### `type Matcher`
+Matcher is any compiled query matcher usable by Matches and search highlighting.
+```go
+type Matcher interface {
+	IsEmpty() bool
+	Fuzzy() bool
+	MatchText(text string) (int, bool)
+}
+```
+
+#### `type SimpleMatcher`
+SimpleMatcher is a built-in domain-free Matcher supporting "fuzzy", "substring", "exact", and "regex".
+```go
+type SimpleMatcher struct {
+	// contains filtered or unexported fields
+}
+```
+- `func Compile(mode, rawQuery string) SimpleMatcher` — Compile constructs a SimpleMatcher for mode ("fuzzy", "substring", "exact", "regex") and rawQuery.
+- `func (m SimpleMatcher) Fuzzy() bool`
+- `func (m SimpleMatcher) IsEmpty() bool`
+- `func (m SimpleMatcher) MatchText(text string) (int, bool)` — MatchText reports whether text matches m and returns a relevance score.
+- `func (m SimpleMatcher) Mode() string`
+- `func (m SimpleMatcher) Query() string`
+- `func (m SimpleMatcher) RegexInvalid() bool`
+- `func (m SimpleMatcher) Spans(text string) []Span` — Spans computes highlight spans for m inside text.
+
+#### `type Span`
+Span is a half-open rune interval [Start, End) of matched text.
+```go
+type Span struct {
+	Start	int
+	End	int
+}
+```
+- `func MatchSpans(query, text, mode string) []Span` — MatchSpans computes highlight spans for query inside text under mode ("exact", "substring", "regex", or "fuzzy"/default).
+- `func MergeSpans(spans []Span) []Span` — MergeSpans sorts and merges overlapping or adjacent half-open rune spans.
+
+#### `type State`
+State describes the current search text and caret position for rendering.
+```go
+type State struct {
+	Text	string
+	Caret	int
+}
+```
 
 
 ## `ofam.dev/o-tui/value` (`package value`)

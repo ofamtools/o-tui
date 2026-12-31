@@ -4,6 +4,8 @@ github.com/mattn/go-runewidth v0.0.30 h1:+KUuiDA4fF0R1p5FeueHefjDm+GIM+kWfFnDjyb
 github.com/mattn/go-runewidth v0.0.30/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
 ofam.dev/o-archtest v0.1.0 h1:EVZHvcIZGeEDhgowdwuJuf3tsc/sPn+E1nYa8paD//g=
 ofam.dev/o-archtest v0.1.0/go.mod h1:zeV9GDk2cVVoIUk5KGRuXwPNR4dKbHMqPsP89RhP7AQ=
+ofam.dev/o-edit v0.1.1 h1:V/PJydgR7o/gV2En4/HP4AR8dAxNIgFT+h1bjLf7a3I=
+ofam.dev/o-edit v0.1.1/go.mod h1:DDCLT2eQEsj7D4q3F3iapcbU002V1/PcSWCVcUNIMLM=
 ofam.dev/o-term v0.1.0 h1:nP15nTJX4uMCWpT/D27D/4/9x68MzM//FdXdENMN5Wo=
 ofam.dev/o-term v0.1.0/go.mod h1:2Api8maE7y3yZzIpLvBGyb2EU6GWYBjvLwSLfLYXXr8=
 pgregory.net/rapid v1.3.0 h1:vBvO0VSqti75J1jjYqpgPNBLKMd1+gxa9fYo7vk/Exc=
