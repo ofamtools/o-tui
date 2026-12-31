@@ -2340,9 +2340,11 @@ const (
 	StarGutterWidth	= 2
 	StarGlyph	= "★"
 )
+const BigDigitsHeight = 3
 ```
 
 ### Functions
+- `func BigDigitsWidth(s string) int` — BigDigitsWidth returns the exact terminal cell width of s rendered in 3-row half-block big digits (0 if s is empty or contains no supported glyphs).
 - `func BlendColor(bg, fg vt.Color, pct int, fallback vt.Color) vt.Color` — BlendColor mixes pct% of fg onto bg when both are RGB colors, or returns fallback otherwise.
 - `func Clock(t time.Time) string` — Clock shows a local time of day, or a dash for no time.
 - `func Hex(s string) vt.Color` — Hex parses a "#RRGGBB" hex string into a vt.Color.
@@ -2484,6 +2486,7 @@ type Screen struct {
 - `func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold bool) int` — DrawBadge renders a compact semantic pill (" label ") and returns the x after the badge.
 - `func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, zone HitZone) int` — DrawBadgeHit draws a padded pill badge and registers its clickable HitZone when zone.Kind != "".
 - `func (s *Screen) DrawBadgeHitZone(x, y, maxX int, label string, fg, bg vt.Color, bold bool, scope, kind, id string, index int) int` — DrawBadgeHitZone draws a padded pill badge and registers a clickable HitZone over its bounds.
+- `func (s *Screen) DrawBigDigits(x, y, maxW int, text string, fg, bg vt.Color) int` — DrawBigDigits draws 3-line-tall half-block figures starting at (x, y), clipped safely to maxW and screen bounds.
 - `func (s *Screen) DrawBox(r Rect, borderFG, fillBG vt.Color, fill bool)` — DrawBox draws a clean rounded box border around rect r and optionally fills its interior.
 - `func (s *Screen) DrawCardBoxHit(r Rect, borderFG, fillBG vt.Color, fill bool, hit HitZone)` — DrawCardBoxHit draws a rounded card box and registers hit when hit.Kind is non-empty.
 - `func (s *Screen) DrawCardBoxHitClipped(r, clip Rect, borderFG, fillBG vt.Color, scope, kind, id string, index int)` — DrawCardBoxHitClipped draws a rounded card box clipped to clip and registers a clickable HitZone over the visible intersection.
