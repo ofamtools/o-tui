@@ -2,6 +2,280 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-tui/codeform` (`package codeform`)
+
+Package codeform implements configurable, prefix-free, order-independent coded forms, weighted unambiguous form-name matching, and a reusable multi-column keycap card-grid widget.
+
+### Constants
+```go
+const (
+	HitKindOption	= "codeform_option"
+	HitKindMode	= "codeform_mode"
+	HitKindPrefix	= "codeform_prefix"
+	HitKindCard	= "codeform_card"
+)
+const DefaultAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+```
+
+### Functions
+- `func CapacityFor(baseLen, prefixCount int) int` — CapacityFor computes the total number of unambiguous 1-key and 2-key codes for an alphabet of size baseLen with prefixCount sacrificed prefix leaders: (baseLen - prefixCount) + ...
+- `func Height(areaW int, sess *Session, style DrawStyle, pal screen.Palette) int` — Height computes the vertical rows needed to paint the multi-column card grid for width areaW.
+- `func RequiredPrefixes(baseLen, optionCount int) int` — RequiredPrefixes returns the minimum number of sacrificed prefix leaders needed to fit optionCount options inside an alphabet of size baseLen.
+- `func SummaryPills(res Result, includeDefaults bool) []pill.Pill` — SummaryPills builds pill.Pill items representing the currently resolved facet values (explicit, auto-inferred, and optionally defaulted) for embedding in a single-line header.
+
+### Types
+#### `type Compiled`
+Compiled is the normalized, validated, prefix-free runtime representation of a Spec.
+```go
+type Compiled struct {
+	// contains filtered or unexported fields
+}
+```
+- `func Compile(spec Spec) Compiled` — Compile normalizes a Spec, validates prefix-free invariants, auto-sacrifices prefix leaders when options exceed alphabet size, and auto-assigns mnemonic codes for any uncoded op...
+- `func (c Compiled) Alphabet() []rune` — Alphabet returns the normalized alphabet runes.
+- `func (c Compiled) Capacity() int` — Capacity returns the total unambiguous option slots supported by the current alphabet and prefixes.
+- `func (c Compiled) Eval(input string) Result` — Eval decodes input left-to-right using prefix-free rules, resolves options (order-independently in ModeAbsolute or stage-by-stage in ModeStaged), propagates constraints and opti...
+- `func (c Compiled) FacetOptions(facetID string) []Option` — FacetOptions returns all options belonging to facetID.
+- `func (c Compiled) Facets() []Facet` — Facets returns the ordered facet definitions.
+- `func (c Compiled) IsPrefix(r rune) bool` — IsPrefix reports whether r is a sacrificed prefix leader.
+- `func (c Compiled) OptionByCode(code string) (Option, bool)` — OptionByCode looks up an option by its exact code string.
+- `func (c Compiled) Options() []Option` — Options returns all compiled options with their final assigned codes.
+- `func (c Compiled) OptionsByPrefix(leader rune) []Option` — OptionsByPrefix returns all 2-rune options that begin with the sacrificed prefix leader.
+- `func (c Compiled) SacrificedPrefixes() []rune` — SacrificedPrefixes returns the active prefix leader runes.
+- `func (c Compiled) Spec() Spec` — Spec returns a defensive copy of the compiled Spec (including auto-assigned codes and prefixes).
+- `func (c Compiled) ValidationErrors() []string` — ValidationErrors returns any non-empty schema/code collision diagnostics.
+
+#### `type CompositionMode`
+CompositionMode controls whether codes are evaluated order-independently (absolute) or sequentially by facet stage.
+```go
+type CompositionMode string
+```
+
+#### `type ConflictMode`
+ConflictMode controls what happens when two codes target the same single-choice facet.
+```go
+type ConflictMode string
+```
+
+#### `type DrawStyle`
+DrawStyle configures rendering of the multi-column coded form card grid.
+```go
+type DrawStyle struct {
+	Scope		string
+	MinCardW	int
+	MaxCols		int
+	ShowFooter	bool
+	FooterHint	string
+	Background	vt.Color
+	CardBG		vt.Color
+	FocusedLive	bool
+}
+```
+
+#### `type Facet`
+Facet groups mutually related options rendered inside one bordered card.
+```go
+type Facet struct {
+	ID	string
+	Label	string
+	Tone	string
+	Multi	bool
+	Default	string
+	Order	int
+}
+```
+
+#### `type FacetValue`
+FacetValue is the resolved value for a facet after token evaluation, inference, and defaults.
+```go
+type FacetValue struct {
+	Facet		string
+	Value		string
+	Values		[]string
+	Label		string
+	Code		string
+	Explicit	bool
+	Inferred	bool
+	Defaulted	bool
+}
+```
+
+#### `type FormCandidate`
+FormCandidate represents one coded form and its matchable names (slug, trigger tags, aliases).
+```go
+type FormCandidate struct {
+	ID	string
+	Names	[]string
+}
+```
+
+#### `type Layout`
+Layout describes the measured geometry returned by Draw.
+```go
+type Layout struct {
+	Cols	int
+	Height	int
+	Cards	[]screen.Rect
+}
+```
+- `func Draw(s *screen.Screen, area screen.Rect, sess *Session, style DrawStyle, pal screen.Palette) Layout` — Draw renders the multi-column bordered facet card grid with wrapped, clickable keycap pills, live compatibility dimming, distinct auto-inferred styling, and pending-prefix highl...
+
+#### `type MatchHit`
+MatchHit records the best match achieved by one FormCandidate.
+```go
+type MatchHit struct {
+	ID		string
+	MatchedName	string
+	Tier		MatchTier
+	Score		int
+}
+```
+
+#### `type MatchOutcome`
+MatchOutcome reports the result of matching a query before ':' against all forms. Winner is non-nil ONLY when one candidate unambiguously wins.
+```go
+type MatchOutcome struct {
+	Query		string
+	Winner		*MatchHit
+	Ambiguous	bool
+	Candidates	[]MatchHit
+}
+```
+- `func MatchForm(query string, candidates []FormCandidate, weights MatchWeights) MatchOutcome` — MatchForm resolves a form selector query (e.g.
+
+#### `type MatchTier`
+MatchTier ranks how a query matched a form's trigger/slug/alias name.
+```go
+type MatchTier int
+```
+- `func (t MatchTier) String() string` — String returns a human-readable tier label.
+
+#### `type MatchWeights`
+MatchWeights configures the scoring weights and unambiguity margin for MatchForm. Zero values fall back to DefaultMatchWeights().
+```go
+type MatchWeights struct {
+	Exact		int
+	Prefix		int
+	Fuzzy		int
+	AllLetters	int
+	MinMargin	int
+}
+```
+- `func DefaultMatchWeights() MatchWeights` — DefaultMatchWeights returns the default weighted matcher configuration.
+
+#### `type Option`
+Option describes one finite selectable choice inside a coded form.
+```go
+type Option struct {
+	Code		string
+	Facet		string
+	Value		string
+	Label		string
+	Tone		string
+	Requires	map[string][]string
+	Excludes	map[string][]string
+	Implies		map[string]string
+}
+```
+
+#### `type OptionState`
+OptionState describes the live visual/interactive state of one Option under the current Result.
+```go
+type OptionState struct {
+	Option			Option
+	Active			bool
+	Explicit		bool
+	Inferred		bool
+	Compatible		bool
+	DimReason		string
+	MatchesPendingPrefix	bool
+}
+```
+
+#### `type Result`
+Result is the complete, deterministic evaluation of an input string against a Compiled form.
+```go
+type Result struct {
+	Input		string
+	Tokens		[]Token
+	PendingPrefix	rune
+	Values		map[string]FacetValue
+	OrderedValues	[]FacetValue
+	Options		[]OptionState
+	Unknowns	[]Token
+	Conflicts	[]Token
+	Valid		bool
+}
+```
+
+#### `type Session`
+Session holds the strictly encapsulated interactive state of an active coded form.
+```go
+type Session struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewSession(spec Spec, initialMode SessionMode) *Session` — NewSession constructs an interactive Session for spec in the given initial mode (defaults to SessionUse).
+- `func (s *Session) AwaitingRebind() bool` — AwaitingRebind reports whether SessionEdit is waiting for a new key to rebind the focused option.
+- `func (s *Session) Backspace() bool` — Backspace removes the last rune from the coded input buffer. Reports true if input changed.
+- `func (s *Session) Clear()` — Clear empties the coded input buffer.
+- `func (s *Session) ClickOption(codeOrKey string) bool` — ClickOption applies (in SessionUse) or focuses (in SessionEdit) an option by its code or "facet=value" id.
+- `func (s *Session) Compiled() Compiled` — Compiled returns the current compiled form definition.
+- `func (s *Session) FocusedFacet() int` — FocusedFacet returns the currently focused facet index in SessionEdit.
+- `func (s *Session) FocusedOption() (Option, bool)` — FocusedOption returns the currently focused option in SessionEdit (if any).
+- `func (s *Session) Input() string` — Input returns the current raw coded input string (e.g. "hna").
+- `func (s *Session) Mode() SessionMode` — Mode returns SessionUse or SessionEdit.
+- `func (s *Session) MoveFocus(dx, dy int)` — MoveFocus moves keyboard focus in SessionEdit (or pill inspection) by (dx facet columns, dy option rows).
+- `func (s *Session) Notice() string` — Notice returns any short status/feedback line from the last edit operation.
+- `func (s *Session) RebindFocused(newCode string) bool` — RebindFocused assigns newCode to the currently focused option, clearing any colliding code on another option (so it auto-re-allocates cleanly) and recompiling the form.
+- `func (s *Session) Result() Result` — Result returns the evaluated Result for the current input (cached across frames).
+- `func (s *Session) SetInput(raw string)` — SetInput replaces the current raw coded input string.
+- `func (s *Session) SetMode(m SessionMode)` — SetMode switches between SessionUse and SessionEdit.
+- `func (s *Session) SetSpec(spec Spec)` — SetSpec compiles and installs a new Spec, preserving the current input string.
+- `func (s *Session) Spec() Spec` — Spec returns a defensive copy of the current Spec (including any live rebindings).
+- `func (s *Session) ToggleMode() SessionMode` — ToggleMode flips between SessionUse and SessionEdit and returns the new mode.
+- `func (s *Session) TogglePrefixLeader(r rune) bool` — TogglePrefixLeader sacrifices or releases r as a prefix leader (+51 / -51 slots) and recompiles.
+- `func (s *Session) TypeRune(r rune) (specChanged bool)` — TypeRune processes one typed character in either SessionUse (append code) or SessionEdit (rebind focused option).
+
+#### `type SessionMode`
+SessionMode switches the coded form drawer between entering codes and rebinding letters/prefixes.
+```go
+type SessionMode string
+```
+
+#### `type Spec`
+Spec is the pure data definition of a coded form.
+```go
+type Spec struct {
+	ID		string
+	Title		string
+	Triggers	[]string
+	Alphabet	string
+	Prefixes	[]rune
+	Composition	CompositionMode
+	Conflict	ConflictMode
+	AutoInfer	bool
+	Facets		[]Facet
+	Options		[]Option
+}
+```
+
+#### `type Token`
+Token represents one prefix-free decoded unit from the user's code input.
+```go
+type Token struct {
+	Raw		string
+	Start		int
+	End		int
+	Option		*Option
+	Unknown		bool
+	PendingPrefix	bool
+	Superseded	bool
+	Conflict	bool
+}
+```
+
+
 ## `ofam.dev/o-tui/colorpick` (`package colorpick`)
 
 Package colorpick provides a visual color swatch grid picker supporting both semantic palette token names and TrueColor #RRGGBB hex codes with live custom hex input and contrast...
