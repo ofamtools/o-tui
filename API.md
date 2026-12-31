@@ -297,6 +297,218 @@ type ToolClash struct {
 - `func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string, opts GapOptions) []ToolClash` — AnalyzeToolClashes runs AnalyzeGaps against existing bindings plus toolBindings normalized into toolMode (applying remapped overrides) and returns conflicts with suggested open ...
 
 
+## `ofam.dev/o-tui/markdown` (`package markdown`)
+
+Package markdown parses Markdown documents into typed block components and inline spans.
+
+### Functions
+- `func CarryPills(lines [][]Span, carry func([]string) []string) [][]Span` — CarryPills transforms flattened span texts across wrapped lines using carry (for example, to close and re-open inline pill markers across line breaks).
+- `func FirstURL(text string) string` — FirstURL returns the first link target (Markdown [label](target) or bare http(s)/file URL) in text, trimming trailing punctuation on bare URLs.
+- `func HeadingLine(trim string) (int, string, bool)` — HeadingLine parses an ATX heading line (# to ###### followed by whitespace).
+- `func PlainText(spans []Span) string` — PlainText joins the text of spans.
+- `func SpreadSpans(spans []Span, lines []string) [][]Span` — SpreadSpans distributes inline spans across wrapped lines in character order.
+- `func Unmarked(text string) string` — Unmarked strips inline Markdown syntax from text.
+
+### Types
+#### `type Align`
+Align is the horizontal alignment of a Markdown table column.
+```go
+type Align int
+```
+
+#### `type Blank`
+```go
+type Blank struct {
+}
+```
+- `func (Blank) Kind() BlockKind`
+
+#### `type Block`
+Block is one typed Markdown block component.
+```go
+type Block interface{ Kind() BlockKind }
+```
+- `func Parse(md string) []Block` — Parse parses Markdown text into typed block components while preserving 0-based line indices.
+
+#### `type BlockKind`
+BlockKind identifies a parsed Markdown block component.
+```go
+type BlockKind int
+```
+
+#### `type Blockquote`
+```go
+type Blockquote struct {
+	Lines []string
+}
+```
+- `func (Blockquote) Kind() BlockKind`
+
+#### `type Callout`
+```go
+type Callout struct {
+	CalloutKind, Title	string
+	Lines			[]string
+}
+```
+- `func (Callout) Kind() BlockKind`
+
+#### `type Checklist`
+```go
+type Checklist struct {
+	Items []ChecklistItem
+}
+```
+- `func (Checklist) Kind() BlockKind`
+
+#### `type ChecklistItem`
+```go
+type ChecklistItem struct {
+	Checked	bool
+	LineIdx	int
+	Indent	int
+	Text	string
+	Spans	[]Span
+}
+```
+- `func CheckLine(line string, idx int) (ChecklistItem, bool)` — CheckLine parses a task-list item (- [ ] / - [x] / * [ ] / * [x]) preserving its 0-based index.
+- `func Checks(md string) []ChecklistItem` — Checks lists the checkboxes of a text.
+
+#### `type CodeBlock`
+```go
+type CodeBlock struct {
+	Lang	string
+	Lines	[]string
+}
+```
+- `func (CodeBlock) Kind() BlockKind`
+
+#### `type Divider`
+```go
+type Divider struct {
+}
+```
+- `func (Divider) Kind() BlockKind`
+
+#### `type Fence`
+Fence follows the code fences of a text line by line, as Parse does.
+```go
+type Fence struct {
+	// contains filtered or unexported fields
+}
+```
+- `func (f *Fence) Next(trim string) (mark, code bool)` — Next says of a trimmed line whether it opens or closes a fence, and whether it is code.
+
+#### `type FileBlock`
+```go
+type FileBlock struct {
+	Raw string
+}
+```
+- `func (FileBlock) Kind() BlockKind`
+
+#### `type Heading`
+```go
+type Heading struct {
+	Level	int
+	Text	string
+	Spans	[]Span
+}
+```
+- `func (Heading) Kind() BlockKind`
+
+#### `type List`
+```go
+type List struct {
+	Ordered	bool
+	Items	[]ListItem
+}
+```
+- `func (List) Kind() BlockKind`
+
+#### `type ListItem`
+```go
+type ListItem struct {
+	Ordered	bool
+	Number	int
+	Indent	int
+	Text	string
+	Spans	[]Span
+}
+```
+
+#### `type Paragraph`
+```go
+type Paragraph struct {
+	Lines []string
+}
+```
+- `func (Paragraph) Kind() BlockKind`
+
+#### `type Span`
+Span is a styled run of text on a line: "", "bold", "italic", "code", "link", or a tone name.
+```go
+type Span struct {
+	Text, Look, URI string
+}
+```
+- `func Inline(s string) []Span` — Inline splits a line into **bold**, *italic*, `code`, [label](url), bare URLs, and inline <tag ...>...</tag> markers while keeping inner styling intact.
+
+#### `type Table`
+```go
+type Table struct {
+	Headers		[][]Span
+	Aligns		[]Align
+	Rows		[][][]Span
+	HasHeader	bool
+}
+```
+- `func (Table) Kind() BlockKind`
+
+#### `type XMLBlock`
+```go
+type XMLBlock struct {
+	Tag	string
+	Attrs	string
+	Blocks	[]Block
+}
+```
+- `func (XMLBlock) Kind() BlockKind`
+
+
+## `ofam.dev/o-tui/motion` (`package motion`)
+
+Package motion computes where a motion lands. It knows no page and changes nothing.
+
+### Functions
+- `func CaretKey(unit string, step int, firstNonBlank bool) string` — CaretKey is the key that moves a caret like the unit does, or "" if none does.
+- `func Clamp(at, size int) int` — Clamp is the place nearest to at among size places, and 0 if there is none.
+
+### Types
+#### `type Grid`
+Grid is a cursor among size places, which stand in rows of cols places.
+```go
+type Grid struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewGrid(at, size, rows, cols int) Grid` — NewGrid places the cursor inside the grid. rows is how many rows are in sight.
+- `func (g Grid) At() int`
+- `func (g Grid) AtColumnEdge(step int) bool` — AtColumnEdge is whether the row ends here in the direction of step: left is below 0.
+- `func (g Grid) AtRowEdge(step int) bool` — AtRowEdge is whether no row follows in the direction of step: up is below 0, down is above.
+- `func (g Grid) Down(step int) int` — Down is the place that many rows further down in the same column.
+- `func (g Grid) To(unit string, step int) int` — To is where the unit of a motion leads. It can lie outside of the grid; an unknown unit stays where it is.
+- `func (g Grid) WithView(top, bottom int) Grid` — WithView is the grid with the first and the last place that are in sight.
+
+
+## `ofam.dev/o-tui/nearest` (`package nearest`)
+
+Package nearest finds the names that are closest to a mistyped one, for error messages.
+
+### Functions
+- `func Possible(name string, names []string) string` — Possible is the end of an error message: what there is, the closest names first.
+
+
 ## `ofam.dev/o-tui/presenter` (`package presenter`)
 
 Package presenter answers what a view asks about records and about the session, so that views never compute and never see a record.

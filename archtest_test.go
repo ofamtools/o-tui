@@ -8,8 +8,10 @@ import (
 
 func TestEncapsulation(t *testing.T) {
 	registry := map[string][]string{
-		"screen/screen.go": {"Screen"},
-		"keymap/keymap.go": {"Resolver"},
+		"screen/screen.go":  {"Screen"},
+		"keymap/keymap.go":  {"Resolver"},
+		"motion/grid.go":    {"Grid"},
+		"markdown/parse.go": {"Fence"},
 	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {
