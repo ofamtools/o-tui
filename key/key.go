@@ -40,6 +40,15 @@ type Key struct {
 // Pressed is the name of the key and the character that it types, or 0.
 func (k Key) Pressed() (name string, char rune) { return k.Name, k.Rune }
 
+// Typed returns k as typed text sees it: shift+space counts as a space rune
+// even when the terminal decoded it with Rune == 0.
+func Typed(k Key) Key {
+	if k.Rune == 0 && k.Name == "shift+space" {
+		k.Rune = ' '
+	}
+	return k
+}
+
 // Terminal keyboard protocol enable/disable escape sequences.
 // Enable requests xterm modifyOtherKeys mode 2 and Kitty keyboard protocol
 // flag 1 (disambiguate escape codes) so Shift+Enter, Alt+Enter, and other

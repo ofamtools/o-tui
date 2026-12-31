@@ -61,6 +61,7 @@ type Key struct {
 - `func MouseWheel(x, y int, up bool) Key` — MouseWheel builds a mouse wheel scroll Key event at 0-based cell coordinates (x, y).
 - `func ParseKey(token string) (Key, error)` — ParseKey converts a single canonical key token (e.g.
 - `func ParseKeySequence(tokens []string, text string) ([]Key, error)` — ParseKeySequence converts optional literal text (typed verbatim) followed by named key tokens (each token may contain space-separated chords like "g 3" or "j j enter") into a sl...
+- `func Typed(k Key) Key` — Typed returns k as typed text sees it: shift+space counts as a space rune even when the terminal decoded it with Rune == 0.
 - `func (k Key) IsMouse() bool` — IsMouse reports whether k is a decoded mouse event.
 - `func (k Key) LegacyRaw() []byte` — LegacyRaw returns bytes suitable for forwarding to a child PTY running in legacy keyboard mode (Kitty level 0).
 - `func (k Key) NewLine() bool` — NewLine reports whether k is enter with a modifier: a new line in programs that can tell it from enter alone.
@@ -102,9 +103,14 @@ type Protocol struct {
 Package keymap implements data-driven modal key resolution (major modes, stackable minor modes, multi-key chords, `when` guards, ContextChain priority) and keyspace gap/clash an...
 
 ### Functions
-- `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts. Supports `flag`, `!flag`, `key==val`, and `key!=val`. Empty expressions are true.
+- `func CanMeet(a, b Binding) bool` — CanMeet reports whether some state of the app makes both bindings apply. For each pair of `||` branches it builds the state that both ask for and lets EvalWhen judge it.
+- `func CompactKey(key string) string` — CompactKey formats a key sequence for tight pills (`ctrl+m` -> `^m`, `ctrl+a d` -> `^a d`). Non-letter ctrl keys (such as `ctrl+right`) and other modifiers are preserved verbatim.
+- `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts. Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, and `hasProp:<name>`.
+- `func EvalWhenSource(expr string, f FactSource) bool` — EvalWhenSource evaluates a `when` guard expression against any FactSource.
+- `func IsPageMinorMode(mode string) bool` — IsPageMinorMode reports whether mode is a per-page minor mode (`minor.page.<pageId>`), distinct from the `minor.page` noun minor mode for custom `page` records.
 - `func IsPageScopedWhen(expr string) bool` — IsPageScopedWhen reports whether a When expression constrains the active page or tab.
 - `func ScopeLabel(s Scope) string` — ScopeLabel returns the human-readable name for a ContextChain ring.
+- `func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]string` — ToolRemaps returns the keys that stored bindings of toolMode assign to actions of a tool where the tool itself declares different keys.
 
 ### Types
 #### `type Binding`
@@ -122,6 +128,20 @@ type Binding struct {
 }
 ```
 
+#### `type FactSource`
+FactSource is the read-only UI context read by EvalWhenSource and Resolver.
+```go
+type FactSource interface {
+	FactMajorMode() string
+	FactMinorModes() []string
+	FactPage() string
+	FactFlag(name string) bool
+	FactString(name string) string
+	FactHasProp(name string) bool
+	FactIsZero() bool
+}
+```
+
 #### `type Facts`
 Facts holds read-only UI context evaluated by Binding `when` predicates.
 ```go
@@ -129,20 +149,31 @@ type Facts struct {
 	MajorMode	string			`json:"majorMode,omitempty"`
 	MinorModes	[]string		`json:"minorModes,omitempty"`
 	Page		string			`json:"page,omitempty"`
+	FocusedProps	[]string		`json:"focusedProps,omitempty"`
 	Flags		map[string]bool		`json:"flags,omitempty"`
 	Strings		map[string]string	`json:"strings,omitempty"`
 }
 ```
+- `func (f Facts) FactFlag(name string) bool`
+- `func (f Facts) FactHasProp(name string) bool`
+- `func (f Facts) FactIsZero() bool`
+- `func (f Facts) FactMajorMode() string`
+- `func (f Facts) FactMinorModes() []string`
+- `func (f Facts) FactPage() string`
+- `func (f Facts) FactString(name string) string`
 - `func (f Facts) Flag(name string) bool` — Flag returns a boolean fact by name.
 - `func (f Facts) String(name string) string` — String returns a string fact by name (handling "page" and "majorMode" directly).
 
 #### `type GapOptions`
-GapOptions configures shell-reserved keys and prefixes for AnalyzeGaps.
+GapOptions configures shell-reserved keys, prefixes, and mode rules for AnalyzeGaps.
 ```go
 type GapOptions struct {
 	ShellGlobalKeys		[]string
 	ShellGlobalPrefixes	[]string
 	ShellPrefixSubkeys	map[string][]string
+	ExcludeVTCtrlAliases	bool
+	MaxFunctionKey		int
+	LivePaneMode		string
 }
 ```
 
@@ -233,19 +264,37 @@ type Resolver struct {
 }
 ```
 - `func NewResolver(defaults []Binding, overrides []Override) *Resolver` — NewResolver constructs a Resolver from default bindings and optional overrides.
-- `func (r *Resolver) ActiveBindings(f Facts) []Binding` — ActiveBindings returns all bindings eligible under f, ordered by ContextChain rank.
+- `func (r *Resolver) ActiveBindings(f Facts) []Binding` — ActiveBindings returns every winning binding eligible under f, ordered by ContextChain rank.
+- `func (r *Resolver) ActiveBindingsSource(f FactSource) []Binding` — ActiveBindingsSource returns every winning binding eligible under f, ordered by ContextChain rank.
 - `func (r *Resolver) AllBindings() []Binding` — AllBindings returns a snapshot copy of all loaded bindings.
+- `func (r *Resolver) CompactKey(key string) string` — CompactKey formats a key sequence for compact UI pills (`ctrl+m` -> `^m`).
+- `func (r *Resolver) Feed(keyName string, f Facts) MatchResult` — Feed feeds a canonical key name into the chord state machine under f.
+- `func (r *Resolver) FeedSource(keyName string, f FactSource) MatchResult` — FeedSource feeds a canonical key name into the chord state machine against any FactSource.
+- `func (r *Resolver) HasCustomMatch(keyName string, f Facts) bool` — HasCustomMatch reports whether keyName (alone or extending a pending chord) matches an active user-defined (non-builtin) binding for f.
+- `func (r *Resolver) HasCustomMatchSource(keyName string, f FactSource) bool` — HasCustomMatchSource reports whether keyName matches an active non-builtin binding for f.
+- `func (r *Resolver) KeyFor(action, mode string, f Facts) string` — KeyFor returns the live configured key for action in mode (`""` = f.MajorMode or "normal"), preferring enabled user overrides and primary (arg-less) bindings.
+- `func (r *Resolver) KeyForSource(action, mode string, f FactSource) string` — KeyForSource returns the live configured key for action in mode against any FactSource.
 - `func (r *Resolver) Match(k okey.Key, f Facts) MatchResult` — Match feeds one terminal key into the chord state machine under f.
 - `func (r *Resolver) Pending() string` — Pending returns the active multi-key chord prefix, or empty when idle.
-- `func (r *Resolver) Reload(defaults []Binding, overrides []Override)` — Reload replaces the Resolver's binding table atomically.
+- `func (r *Resolver) Reload(defaults []Binding, overrides []Override)` — Reload replaces the Resolver's binding table atomically while preserving any in-progress multi-key chord prefix across background refreshes.
+- `func (r *Resolver) Reset()` — Reset clears any in-progress multi-key chord prefix.
 - `func (r *Resolver) ResetPending()` — ResetPending clears any in-progress multi-key chord prefix.
 
 #### `type Scope`
-Scope is one ring of the ContextChain, ordered from most specific outward: this noun -> related -> this page -> global -> other.
+Scope is one ring of the ContextChain, ordered from most specific outward: this record -> related -> this page -> global -> other.
 ```go
 type Scope int
 ```
 - `func BindingScope(b Binding) Scope` — BindingScope classifies a Binding into its ContextChain ring.
+
+#### `type ToolClash`
+ToolClash describes one non-blocking keybinding conflict for a tool minor mode.
+```go
+type ToolClash struct {
+	Mode, Key, Action, Conflicts, Suggested string
+}
+```
+- `func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string, opts GapOptions) []ToolClash` — AnalyzeToolClashes runs AnalyzeGaps against existing bindings plus toolBindings normalized into toolMode (applying remapped overrides) and returns conflicts with suggested open ...
 
 
 ## `ofam.dev/o-tui/presenter` (`package presenter`)

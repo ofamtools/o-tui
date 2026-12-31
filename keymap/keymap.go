@@ -33,21 +33,40 @@ type Override struct {
 	Builtin  bool `json:"builtin,omitempty"`
 }
 
+// FactSource is the read-only UI context read by EvalWhenSource and Resolver.
+// Facts implements FactSource directly; applications with typed Facts structs
+// can implement FactSource without allocating maps per keystroke.
+type FactSource interface {
+	FactMajorMode() string
+	FactMinorModes() []string
+	FactPage() string
+	FactFlag(name string) bool
+	FactString(name string) string
+	FactHasProp(name string) bool
+	FactIsZero() bool
+}
+
 // Facts holds read-only UI context evaluated by Binding `when` predicates.
 type Facts struct {
-	MajorMode  string            `json:"majorMode,omitempty"`
-	MinorModes []string          `json:"minorModes,omitempty"`
-	Page       string            `json:"page,omitempty"`
-	Flags      map[string]bool   `json:"flags,omitempty"`
-	Strings    map[string]string `json:"strings,omitempty"`
+	MajorMode    string            `json:"majorMode,omitempty"`
+	MinorModes   []string          `json:"minorModes,omitempty"`
+	Page         string            `json:"page,omitempty"`
+	FocusedProps []string          `json:"focusedProps,omitempty"`
+	Flags        map[string]bool   `json:"flags,omitempty"`
+	Strings      map[string]string `json:"strings,omitempty"`
 }
 
 // Flag returns a boolean fact by name.
 func (f Facts) Flag(name string) bool {
-	if f.Flags == nil {
-		return false
+	if f.Flags != nil {
+		if v, ok := f.Flags[name]; ok {
+			return v
+		}
 	}
-	return f.Flags[name]
+	if f.Strings != nil {
+		return f.Strings[name] != ""
+	}
+	return false
 }
 
 // String returns a string fact by name (handling "page" and "majorMode" directly).
@@ -64,12 +83,43 @@ func (f Facts) String(name string) string {
 	return f.Strings[name]
 }
 
+func (f Facts) FactMajorMode() string         { return f.MajorMode }
+func (f Facts) FactMinorModes() []string      { return f.MinorModes }
+func (f Facts) FactPage() string              { return f.Page }
+func (f Facts) FactFlag(name string) bool     { return f.Flag(name) }
+func (f Facts) FactString(name string) string { return f.String(name) }
+func (f Facts) FactHasProp(name string) bool {
+	return slices.Contains(f.FocusedProps, name) || (f.Flags != nil && f.Flags["hasProp:"+name])
+}
+func (f Facts) FactIsZero() bool {
+	return f.MajorMode == "" && len(f.MinorModes) == 0 && f.Page == "" && len(f.FocusedProps) == 0 && len(f.Flags) == 0 && len(f.Strings) == 0
+}
+
+type modeOverrideFacts struct {
+	inner FactSource
+	major string
+}
+
+func (m modeOverrideFacts) FactMajorMode() string         { return m.major }
+func (m modeOverrideFacts) FactMinorModes() []string      { return m.inner.FactMinorModes() }
+func (m modeOverrideFacts) FactPage() string              { return m.inner.FactPage() }
+func (m modeOverrideFacts) FactFlag(name string) bool     { return m.inner.FactFlag(name) }
+func (m modeOverrideFacts) FactString(name string) string { return m.inner.FactString(name) }
+func (m modeOverrideFacts) FactHasProp(name string) bool  { return m.inner.FactHasProp(name) }
+func (m modeOverrideFacts) FactIsZero() bool              { return false }
+
 // EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts.
-// Supports `flag`, `!flag`, `key==val`, and `key!=val`. Empty expressions are true.
-func EvalWhen(expr string, f Facts) bool {
+// Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, and `hasProp:<name>`.
+func EvalWhen(expr string, f Facts) bool { return EvalWhenSource(expr, f) }
+
+// EvalWhenSource evaluates a `when` guard expression against any FactSource.
+func EvalWhenSource(expr string, f FactSource) bool {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
 		return true
+	}
+	if f == nil {
+		f = Facts{}
 	}
 	for _, branch := range strings.Split(expr, "||") {
 		if evalAnd(branch, f) {
@@ -79,35 +129,48 @@ func EvalWhen(expr string, f Facts) bool {
 	return false
 }
 
-func evalAnd(branch string, f Facts) bool {
+func evalAnd(branch string, f FactSource) bool {
 	for _, raw := range strings.Split(branch, "&&") {
 		clause := strings.TrimSpace(raw)
 		if clause == "" {
 			continue
 		}
 		if k, v, ok := strings.Cut(clause, "!="); ok {
-			if f.String(strings.TrimSpace(k)) == strings.Trim(strings.TrimSpace(v), `"'`) {
+			if f.FactString(strings.TrimSpace(k)) == strings.Trim(strings.TrimSpace(v), `"'`) {
 				return false
 			}
 			continue
 		}
 		if k, v, ok := strings.Cut(clause, "=="); ok {
-			if f.String(strings.TrimSpace(k)) != strings.Trim(strings.TrimSpace(v), `"'`) {
+			if f.FactString(strings.TrimSpace(k)) != strings.Trim(strings.TrimSpace(v), `"'`) {
 				return false
 			}
 			continue
 		}
-		if after, neg := strings.CutPrefix(clause, "!"); neg {
-			if f.Flag(strings.TrimSpace(after)) {
-				return false
-			}
-			continue
+		neg := false
+		if after, isNeg := strings.CutPrefix(clause, "!"); isNeg {
+			neg = true
+			clause = strings.TrimSpace(after)
 		}
-		if !f.Flag(clause) {
+		val := evalBool(clause, f)
+		if neg {
+			val = !val
+		}
+		if !val {
 			return false
 		}
 	}
 	return true
+}
+
+func evalBool(name string, f FactSource) bool {
+	if minor, ok := strings.CutPrefix(name, "minor:"); ok {
+		return slices.Contains(f.FactMinorModes(), minor)
+	}
+	if prop, ok := strings.CutPrefix(name, "hasProp:"); ok {
+		return f.FactHasProp(prop)
+	}
+	return f.FactFlag(name)
 }
 
 // MatchResult describes the result of feeding one terminal key into a Resolver.
@@ -126,6 +189,7 @@ type Resolver struct {
 	bindings []Binding
 	custom   []bool
 	pending  []string
+	keyCache map[string]string
 }
 
 // NewResolver constructs a Resolver from default bindings and optional overrides.
@@ -135,7 +199,8 @@ func NewResolver(defaults []Binding, overrides []Override) *Resolver {
 	return r
 }
 
-// Reload replaces the Resolver's binding table atomically.
+// Reload replaces the Resolver's binding table atomically while preserving any
+// in-progress multi-key chord prefix across background refreshes.
 func (r *Resolver) Reload(defaults []Binding, overrides []Override) {
 	type entry struct {
 		binding Binding
@@ -150,7 +215,9 @@ func (r *Resolver) Reload(defaults []Binding, overrides []Override) {
 		}
 		if b.Priority <= 0 {
 			b.Priority = 10
-			if strings.HasPrefix(b.Mode, "minor.") {
+			if IsPageMinorMode(b.Mode) {
+				b.Priority = 50
+			} else if strings.HasPrefix(b.Mode, "minor.") {
 				b.Priority = 60
 			}
 		}
@@ -197,18 +264,34 @@ func (r *Resolver) Reload(defaults []Binding, overrides []Override) {
 		}
 		add(b, isCustom)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.bindings = make([]Binding, 0, len(list))
-	r.custom = make([]bool, 0, len(list))
-	for _, e := range list {
-		if e.binding.Key == "" {
-			continue
+	list = slices.DeleteFunc(list, func(e entry) bool { return e.binding.Key == "" })
+
+	sort.SliceStable(list, func(i, j int) bool {
+		ri, rj := contextChainRank(list[i].binding, list[i].custom), contextChainRank(list[j].binding, list[j].custom)
+		if ri != rj {
+			return ri < rj
 		}
-		r.bindings = append(r.bindings, e.binding)
-		r.custom = append(r.custom, e.custom)
+		if list[i].binding.Priority != list[j].binding.Priority {
+			return list[i].binding.Priority > list[j].binding.Priority
+		}
+		if list[i].binding.Key != list[j].binding.Key {
+			return list[i].binding.Key < list[j].binding.Key
+		}
+		return list[i].binding.ID < list[j].binding.ID
+	})
+
+	bindings := make([]Binding, len(list))
+	custom := make([]bool, len(list))
+	for i, e := range list {
+		bindings[i] = e.binding
+		custom[i] = e.custom
 	}
-	r.pending = r.pending[:0]
+
+	r.mu.Lock()
+	r.bindings = bindings
+	r.custom = custom
+	r.keyCache = nil
+	r.mu.Unlock()
 }
 
 // AllBindings returns a snapshot copy of all loaded bindings.
@@ -230,107 +313,211 @@ func (r *Resolver) Pending() string {
 // ResetPending clears any in-progress multi-key chord prefix.
 func (r *Resolver) ResetPending() {
 	r.mu.Lock()
-	r.pending = r.pending[:0]
+	r.pending = nil
 	r.mu.Unlock()
 }
 
-// ActiveBindings returns all bindings eligible under f, ordered by ContextChain rank.
+// Reset clears any in-progress multi-key chord prefix.
+func (r *Resolver) Reset() { r.ResetPending() }
+
+// ActiveBindings returns every winning binding eligible under f, ordered by ContextChain rank.
 func (r *Resolver) ActiveBindings(f Facts) []Binding {
+	return r.ActiveBindingsSource(f)
+}
+
+// ActiveBindingsSource returns every winning binding eligible under f, ordered by ContextChain rank.
+func (r *Resolver) ActiveBindingsSource(f FactSource) []Binding {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	type scored struct {
-		b      Binding
-		rank   int
-		custom bool
+	return r.activeLocked(f)
+}
+
+func (r *Resolver) activeLocked(f FactSource) []Binding {
+	if f == nil {
+		f = Facts{}
 	}
-	var out []scored
+	type matched struct {
+		binding Binding
+		custom  bool
+		idx     int
+	}
+	var hits []matched
 	for i, b := range r.bindings {
-		if !modeMatches(b.Mode, f) || !EvalWhen(b.When, f) {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !EvalWhenSource(b.When, f) {
 			continue
 		}
-		out = append(out, scored{b: b, rank: contextChainRank(b, r.custom[i]), custom: r.custom[i]})
+		hits = append(hits, matched{binding: b, custom: r.custom[i], idx: i})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].rank != out[j].rank {
-			return out[i].rank < out[j].rank
+	minorModes := f.FactMinorModes()
+	if len(minorModes) > 1 {
+		minorRank := make(map[string]int, len(minorModes))
+		for i, m := range minorModes {
+			if _, exists := minorRank[m]; !exists {
+				minorRank[m] = i
+			}
 		}
-		return out[i].b.Priority > out[j].b.Priority
-	})
-	res := make([]Binding, len(out))
-	for i, s := range out {
-		res[i] = s.b
+		sort.SliceStable(hits, func(i, j int) bool {
+			hi, hj := hits[i], hits[j]
+			ri, rj := contextChainRank(hi.binding, hi.custom), contextChainRank(hj.binding, hj.custom)
+			if ri != rj {
+				return ri < rj
+			}
+			if ri == 2 && !hi.custom && !hj.custom {
+				mi, oki := minorRank[hi.binding.Mode]
+				mj, okj := minorRank[hj.binding.Mode]
+				if oki && okj && mi != mj {
+					return mi < mj
+				}
+			}
+			return hi.idx < hj.idx
+		})
 	}
-	return res
+	seenKey := make(map[string]struct{}, len(hits))
+	out := make([]Binding, 0, len(hits))
+	for _, h := range hits {
+		if _, dup := seenKey[h.binding.Key]; dup {
+			continue
+		}
+		seenKey[h.binding.Key] = struct{}{}
+		out = append(out, h.binding)
+	}
+	return out
 }
 
 // Match feeds one terminal key into the chord state machine under f.
 func (r *Resolver) Match(k okey.Key, f Facts) MatchResult {
-	tok := normalizeToken(k.Name)
+	return r.FeedSource(normalizeToken(k.Name), f)
+}
+
+// Feed feeds a canonical key name into the chord state machine under f.
+func (r *Resolver) Feed(keyName string, f Facts) MatchResult {
+	return r.FeedSource(keyName, f)
+}
+
+// FeedSource feeds a canonical key name into the chord state machine against any FactSource.
+func (r *Resolver) FeedSource(keyName string, f FactSource) MatchResult {
+	tok := normalizeToken(keyName)
 	if tok == "" {
 		return MatchResult{}
+	}
+	if f == nil {
+		f = Facts{}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if len(r.pending) > 0 && tok == "esc" {
-		r.pending = r.pending[:0]
-		return MatchResult{Cancelled: true}
+		r.pending = nil
+		return MatchResult{}
 	}
 
 	seqTokens := append(slices.Clone(r.pending), tok)
 	seq := strings.Join(seqTokens, " ")
 	prefix := seq + " "
 
-	var best *Binding
-	bestRank := 999
-	bestPrio := -1
-	hasLonger := false
-
-	for i, b := range r.bindings {
-		if !modeMatches(b.Mode, f) || !EvalWhen(b.When, f) {
-			continue
-		}
+	active := r.activeLocked(f)
+	var exact *Binding
+	hasPrefix := false
+	for i := range active {
+		b := active[i]
 		if b.Key == seq {
-			rank := contextChainRank(b, r.custom[i])
-			if best == nil || rank < bestRank || (rank == bestRank && b.Priority > bestPrio) {
+			if exact == nil {
 				cp := b
-				best = &cp
-				bestRank = rank
-				bestPrio = b.Priority
+				exact = &cp
 			}
 		} else if strings.HasPrefix(b.Key, prefix) {
-			hasLonger = true
+			hasPrefix = true
 		}
 	}
 
-	if best != nil && !hasLonger {
-		r.pending = r.pending[:0]
-		return MatchResult{Matched: true, Binding: *best, Sequence: seq}
+	if exact != nil && !hasPrefix {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
 	}
-	if hasLonger {
+	if hasPrefix {
 		r.pending = seqTokens
 		return MatchResult{Pending: true, Sequence: seq}
 	}
-	r.pending = r.pending[:0]
-	return MatchResult{Sequence: seq}
+	if exact != nil {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
+	}
+	if len(r.pending) > 0 {
+		r.pending = nil
+		return MatchResult{Cancelled: true, Sequence: seq}
+	}
+	return MatchResult{}
 }
 
-func modeMatches(mode string, f Facts) bool {
+// HasCustomMatch reports whether keyName (alone or extending a pending chord) matches
+// an active user-defined (non-builtin) binding for f.
+func (r *Resolver) HasCustomMatch(keyName string, f Facts) bool {
+	return r.HasCustomMatchSource(keyName, f)
+}
+
+// HasCustomMatchSource reports whether keyName matches an active non-builtin binding for f.
+func (r *Resolver) HasCustomMatchSource(keyName string, f FactSource) bool {
+	tok := normalizeToken(keyName)
+	if tok == "" {
+		return false
+	}
+	if f == nil {
+		f = Facts{}
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	seqTokens := append(slices.Clone(r.pending), tok)
+	seq := strings.Join(seqTokens, " ")
+	prefix := seq + " "
+	seenKey := map[string]struct{}{}
+	for i, b := range r.bindings {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !EvalWhenSource(b.When, f) {
+			continue
+		}
+		if _, dup := seenKey[b.Key]; dup {
+			continue
+		}
+		seenKey[b.Key] = struct{}{}
+		if !r.custom[i] {
+			continue
+		}
+		if b.Key == seq || strings.HasPrefix(b.Key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func modeMatches(mode string, f FactSource) bool {
+	return modeMatchesWithCustom(mode, false, f)
+}
+
+func modeMatchesWithCustom(mode string, custom bool, f FactSource) bool {
 	if mode == "" || mode == "global" {
 		return true
 	}
-	major := f.MajorMode
-	if major == "" {
-		major = "normal"
-	}
+	major := f.FactMajorMode()
 	if mode == major {
 		return true
 	}
-	return slices.Contains(f.MinorModes, mode)
+	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if major != "normal" || f.FactFlag("overlayOpen") {
+			return false
+		}
+		if slices.Contains(f.FactMinorModes(), mode) {
+			return true
+		}
+		return !custom && f.FactPage() == pageID && f.FactString("pageModeOff") != mode
+	}
+	if strings.HasPrefix(mode, "minor.") {
+		return (major == "normal" || major == "terminal" || (major == "picker" && f.FactString("overlayKind") == "tasks")) && slices.Contains(f.FactMinorModes(), mode)
+	}
+	return false
 }
 
 func normalizeSeq(seq string) string {
-	fields := strings.Fields(seq)
+	fields := strings.Fields(strings.TrimSpace(seq))
 	for i, tok := range fields {
 		fields[i] = normalizeToken(tok)
 	}

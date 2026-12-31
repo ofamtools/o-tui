@@ -3,7 +3,7 @@ package keymap
 import "strings"
 
 // Scope is one ring of the ContextChain, ordered from most specific outward:
-// this noun -> related -> this page -> global -> other.
+// this record -> related -> this page -> global -> other.
 type Scope int
 
 const (
@@ -18,7 +18,7 @@ const (
 func ScopeLabel(s Scope) string {
 	switch s {
 	case ScopeNoun:
-		return "this noun"
+		return "this record"
 	case ScopeRelated:
 		return "related"
 	case ScopePage:
@@ -45,6 +45,12 @@ func IsPageScopedWhen(expr string) bool {
 	return false
 }
 
+// IsPageMinorMode reports whether mode is a per-page minor mode (`minor.page.<pageId>`),
+// distinct from the `minor.page` noun minor mode for custom `page` records.
+func IsPageMinorMode(mode string) bool {
+	return strings.HasPrefix(mode, "minor.page.")
+}
+
 func hasWhenToken(expr, token string) bool {
 	for _, branch := range strings.Split(expr, "||") {
 		for _, clause := range strings.Split(branch, "&&") {
@@ -58,6 +64,9 @@ func hasWhenToken(expr, token string) bool {
 
 // BindingScope classifies a Binding into its ContextChain ring.
 func BindingScope(b Binding) Scope {
+	if IsPageMinorMode(b.Mode) {
+		return ScopePage
+	}
 	if strings.HasPrefix(b.Mode, "minor.") || hasWhenToken(b.When, "dotFocused") {
 		return ScopeNoun
 	}
@@ -76,6 +85,9 @@ func contextChainRank(b Binding, custom bool) int {
 	}
 	if hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || hasWhenToken(b.When, "finding") || b.Mode == "minor.pane.live" {
 		return 1
+	}
+	if IsPageMinorMode(b.Mode) {
+		return 3
 	}
 	if strings.HasPrefix(b.Mode, "minor.") {
 		return 2

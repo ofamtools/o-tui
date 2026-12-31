@@ -52,11 +52,14 @@ type PrefixOcclusion struct {
 	LongMode    string `json:"longMode"`
 }
 
-// GapOptions configures shell-reserved keys and prefixes for AnalyzeGaps.
+// GapOptions configures shell-reserved keys, prefixes, and mode rules for AnalyzeGaps.
 type GapOptions struct {
-	ShellGlobalKeys     []string
-	ShellGlobalPrefixes []string
-	ShellPrefixSubkeys  map[string][]string
+	ShellGlobalKeys      []string
+	ShellGlobalPrefixes  []string
+	ShellPrefixSubkeys   map[string][]string
+	ExcludeVTCtrlAliases bool
+	MaxFunctionKey       int
+	LivePaneMode         string
 }
 
 // AnalyzeGaps inspects bindings and computes reserved globals, open key budget,
@@ -86,15 +89,11 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 		}
 	}
 
-	var normalAndMinor []Binding
+	isGlobalNormal := func(b Binding) bool {
+		return (b.Mode == "" || b.Mode == "normal" || b.Mode == "global") && !IsPageScopedWhen(b.When)
+	}
+
 	for _, b := range bindings {
-		if b.Key == "" {
-			continue
-		}
-		if b.Mode != "" && b.Mode != "normal" && b.Mode != "global" && !strings.HasPrefix(b.Mode, "minor.") {
-			continue
-		}
-		normalAndMinor = append(normalAndMinor, b)
 		tokens := strings.Fields(b.Key)
 		if len(tokens) == 0 {
 			continue
@@ -103,25 +102,22 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 		if strings.HasPrefix(first, "f") && len(first) >= 2 && first[1] >= '1' && first[1] <= '9' {
 			usedFn[first] = true
 		}
-		isGlobal := (b.Mode == "" || b.Mode == "normal" || b.Mode == "global") && !IsPageScopedWhen(b.When)
-		if len(tokens) == 1 {
-			if isGlobal {
-				if _, exists := globalSingle[first]; !exists {
-					globalSingle[first] = b.Action
-				}
-			} else {
-				minorKeys[first] = append(minorKeys[first], b)
-			}
-		} else {
+		if len(tokens) >= 2 && (b.Mode == "" || b.Mode == "normal" || b.Mode == "global" || strings.HasPrefix(b.Mode, "minor.")) {
 			if allPrefixes[first] == nil {
 				allPrefixes[first] = map[string]bool{}
 			}
 			allPrefixes[first][tokens[1]] = true
-			if isGlobal {
-				globalPrefixes[first] = true
+		}
+		if isGlobalNormal(b) {
+			if len(tokens) == 1 {
+				if _, exists := globalSingle[first]; !exists {
+					globalSingle[first] = b.Action
+				}
 			} else {
-				minorKeys[first] = append(minorKeys[first], b)
+				globalPrefixes[first] = true
 			}
+		} else if strings.HasPrefix(b.Mode, "minor.") {
+			minorKeys[first] = append(minorKeys[first], b)
 		}
 	}
 
@@ -154,12 +150,20 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 			}
 		}
 	}
-	for _, s := range []string{"!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "-", "_", "=", "+", "[", "]", "{", "}", "\\", "|", ";", ":", "'", "\"", ",", "<", ".", ">", "/", "?", "`", "~"} {
+	symbols := []string{
+		"`", "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "-", "_", "=", "+",
+		"[", "{", "]", "}", `\`, "|", ";", ":", "'", `"`, ",", "<", ".", ">", "/", "?",
+	}
+	for _, s := range symbols {
 		if !isGlobalTaken(s) && len(minorKeys[s]) == 0 {
 			report.OpenSymbols = append(report.OpenSymbols, s)
 		}
 	}
+	vtAlias := map[rune]bool{'c': true, 'h': true, 'j': true, 'm': true}
 	for r := 'a'; r <= 'z'; r++ {
+		if opts.ExcludeVTCtrlAliases && vtAlias[r] {
+			continue
+		}
 		k := "ctrl+" + string(r)
 		if !isGlobalTaken(k) && len(minorKeys[k]) == 0 {
 			report.OpenCtrl = append(report.OpenCtrl, k)
@@ -171,7 +175,11 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 			report.OpenAlt = append(report.OpenAlt, k)
 		}
 	}
-	for i := 1; i <= 12; i++ {
+	maxFn := opts.MaxFunctionKey
+	if maxFn <= 0 {
+		maxFn = 12
+	}
+	for i := 1; i <= maxFn; i++ {
 		k := fmt.Sprintf("f%d", i)
 		if !usedFn[k] && !isGlobalTaken(k) {
 			report.OpenFunction = append(report.OpenFunction, k)
@@ -203,20 +211,20 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 	}
 
 	seenEnc := map[string]bool{}
-	for _, b := range normalAndMinor {
-		if !strings.HasPrefix(b.Mode, "minor.") {
+	for _, b := range bindings {
+		if !strings.HasPrefix(b.Mode, "minor.") || (opts.LivePaneMode != "" && b.Mode == opts.LivePaneMode) {
 			continue
 		}
 		tokens := strings.Fields(b.Key)
-		if len(tokens) == 0 {
+		if len(tokens) != 1 {
 			continue
 		}
 		first := tokens[0]
 		conflict := ""
-		if act, ok := globalSingle[first]; ok {
-			conflict = "global:" + act
-		} else if globalPrefixes[first] {
-			conflict = "global-prefix:" + first
+		if globalPrefixes[first] {
+			conflict = "global prefix " + first + " <x>"
+		} else if act, ok := globalSingle[first]; ok {
+			conflict = "global " + act
 		}
 		if conflict == "" {
 			continue
@@ -241,16 +249,16 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 	})
 
 	seenOcc := map[string]bool{}
-	for _, shortB := range normalAndMinor {
+	for _, shortB := range bindings {
 		if shortB.Key == "" {
 			continue
 		}
 		prefix := shortB.Key + " "
-		for _, longB := range normalAndMinor {
+		for _, longB := range bindings {
 			if !strings.HasPrefix(longB.Key, prefix) {
 				continue
 			}
-			if !modesCanCoOccur(shortB.Mode, longB.Mode) {
+			if !modesCanCoOccur(shortB.Mode, longB.Mode, opts.LivePaneMode) {
 				continue
 			}
 			sig := shortB.Mode + "|" + shortB.Key + "->" + longB.Mode + "|" + longB.Key
@@ -277,13 +285,81 @@ func AnalyzeGaps(bindings []Binding, opts GapOptions) GapReport {
 	return report
 }
 
-func modesCanCoOccur(a, b string) bool {
-	if a == b {
+func modesCanCoOccur(a, b, livePaneMode string) bool {
+	if a == "" {
+		a = "normal"
+	}
+	if b == "" {
+		b = "normal"
+	}
+	if a == b || a == "global" || b == "global" {
 		return true
 	}
-	normA := a == "" || a == "normal" || a == "global"
-	normB := b == "" || b == "normal" || b == "global"
-	return normA || normB
+	isNormalMinor := func(m string) bool {
+		return strings.HasPrefix(m, "minor.") && (livePaneMode == "" || m != livePaneMode)
+	}
+	if (a == "normal" && isNormalMinor(b)) || (b == "normal" && isNormalMinor(a)) {
+		return true
+	}
+	if livePaneMode != "" && ((a == "terminal" && b == livePaneMode) || (b == "terminal" && a == livePaneMode)) {
+		return true
+	}
+	return false
+}
+
+// ToolClash describes one non-blocking keybinding conflict for a tool minor mode.
+type ToolClash struct {
+	Mode, Key, Action, Conflicts, Suggested string
+}
+
+// ToolRemaps returns the keys that stored bindings of toolMode assign to actions of a tool
+// where the tool itself declares different keys.
+func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]string {
+	out := map[string]string{}
+	for _, b := range stored {
+		if b.Mode == toolMode && b.Action != "" && b.Key != "" &&
+			!slices.ContainsFunc(toolBindings, func(own Binding) bool { return own.Action == b.Action && own.Key == b.Key }) {
+			out[b.Action] = b.Key
+		}
+	}
+	return out
+}
+
+// AnalyzeToolClashes runs AnalyzeGaps against existing bindings plus toolBindings
+// normalized into toolMode (applying remapped overrides) and returns conflicts with suggested open keys.
+func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string, opts GapOptions) []ToolClash {
+	all := slices.DeleteFunc(slices.Clone(existing), func(b Binding) bool { return b.Mode == toolMode })
+	for _, tb := range toolBindings {
+		mode := tb.Mode
+		if mode == "" || mode == "normal" {
+			mode = toolMode
+		}
+		key := tb.Key
+		if ov := remapped[tb.Action]; ov != "" {
+			key = ov
+		}
+		all = append(all, Binding{ID: tb.ID, Key: key, Mode: mode, Action: tb.Action, When: tb.When, Label: tb.Label})
+	}
+	rep := AnalyzeGaps(all, opts)
+	open := slices.Concat(rep.OpenLower, rep.OpenUpper, rep.OpenAlt, rep.OpenFunction)
+	pick := func(i int) string {
+		if i < len(open) {
+			return open[i]
+		}
+		return ""
+	}
+	var out []ToolClash
+	for _, e := range rep.MinorEncroachments {
+		if e.Mode == toolMode {
+			out = append(out, ToolClash{Mode: e.Mode, Key: e.Key, Action: e.Action, Conflicts: e.Conflicts, Suggested: pick(len(out))})
+		}
+	}
+	for _, o := range rep.PrefixOcclusions {
+		if o.ShortMode == toolMode {
+			out = append(out, ToolClash{Mode: o.ShortMode, Key: o.ShortKey, Action: o.ShortAction, Conflicts: "occludes " + o.LongKey + " (" + o.LongAction + ")", Suggested: pick(len(out))})
+		}
+	}
+	return out
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -297,8 +373,10 @@ func sortedKeys(m map[string]string) []string {
 
 func sortedBoolKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+	for k, ok := range m {
+		if ok {
+			out = append(out, k)
+		}
 	}
 	slices.Sort(out)
 	return out

@@ -1,6 +1,7 @@
 package keymap_test
 
 import (
+	"slices"
 	"testing"
 
 	okey "ofam.dev/o-tui/key"
@@ -39,5 +40,103 @@ func TestResolverChordsAndMinorPrecedence(t *testing.T) {
 	})
 	if len(gaps.MinorEncroachments) != 1 || gaps.MinorEncroachments[0].Key != "q" {
 		t.Fatalf("expected 1 encroachment on q, got %+v", gaps.MinorEncroachments)
+	}
+}
+
+func TestFourRestoredRulesAndNewFeatures(t *testing.T) {
+	defaults := []keymap.Binding{
+		{ID: "fold.all", Key: "z a", Mode: "normal", Action: "fold.all"},
+		{ID: "archive", Key: "d", Mode: "normal", Action: "record.archive"},
+		{ID: "a.r", Key: "r", Mode: "minor.task", Action: "task.run"},
+		{ID: "b.r", Key: "r", Mode: "minor.pane", Action: "pane.restart"},
+		{ID: "page.r", Key: "r", Mode: "minor.page.tasks", Action: "tasks.refresh"},
+		{ID: "global.r", Key: "r", Mode: "normal", Action: "global.refresh"},
+	}
+	overrides := []keymap.Override{
+		{Binding: keymap.Binding{ID: "custom.y", Key: "Y", Mode: "normal", Action: "custom.help"}},
+	}
+	r := keymap.NewResolver(defaults, overrides)
+	f := keymap.Facts{MajorMode: "normal", Page: "tasks", MinorModes: []string{"minor.pane", "minor.task", "minor.page.tasks"}}
+
+	// Rule 1: Failed chord cancels without falling through to trailing key `d`.
+	if m1 := r.Feed("z", f); !m1.Pending {
+		t.Fatalf("expected pending on z, got %+v", m1)
+	}
+	// Rule 2: Reload preserves in-progress pending chord.
+	r.Reload(defaults, overrides)
+	if r.Pending() != "z" {
+		t.Fatalf("Reload cleared pending chord: %q", r.Pending())
+	}
+	m2 := r.Feed("d", f)
+	if m2.Matched || m2.Pending || !m2.Cancelled || m2.Sequence != "z d" {
+		t.Fatalf("failed chord z d must return Cancelled=true, got %+v", m2)
+	}
+
+	// Rule 3: Stacked minor-mode order lets earlier minor mode (`minor.pane`) win over `minor.task`.
+	if m := r.Feed("r", f); !m.Matched || m.Binding.Action != "pane.restart" {
+		t.Fatalf("expected earlier minor.pane to win, got %+v", m)
+	}
+	fRev := keymap.Facts{MajorMode: "normal", Page: "tasks", MinorModes: []string{"minor.task", "minor.pane"}}
+	if m := r.Feed("r", fRev); !m.Matched || m.Binding.Action != "task.run" {
+		t.Fatalf("expected earlier minor.task to win, got %+v", m)
+	}
+
+	// Rule 4: ActiveBindings deduplicates by winning key, and HasCustomMatch detects user overrides.
+	active := r.ActiveBindings(f)
+	rCount := 0
+	for _, b := range active {
+		if b.Key == "r" {
+			rCount++
+			if b.Action != "pane.restart" {
+				t.Fatalf("expected winning r=pane.restart, got %+v", b)
+			}
+		}
+	}
+	if rCount != 1 {
+		t.Fatalf("ActiveBindings returned %d entries for key r, want 1", rCount)
+	}
+	if !r.HasCustomMatch("Y", f) || r.HasCustomMatch("d", f) {
+		t.Fatalf("HasCustomMatch mismatch")
+	}
+
+	// KeyFor + CompactKey.
+	if got := r.KeyFor("custom.help", "normal", keymap.Facts{}); got != "Y" {
+		t.Fatalf("KeyFor(custom.help) = %q, want Y", got)
+	}
+	if got := keymap.CompactKey("ctrl+a d"); got != "^a d" {
+		t.Fatalf("CompactKey = %q, want ^a d", got)
+	}
+
+	// CanMeet + ScopeLabel.
+	if keymap.ScopeLabel(keymap.ScopeNoun) != "this record" {
+		t.Fatalf("ScopeLabel(ScopeNoun) = %q, want this record", keymap.ScopeLabel(keymap.ScopeNoun))
+	}
+	if !keymap.CanMeet(keymap.Binding{Mode: "minor.page.tasks"}, keymap.Binding{Mode: "minor.task"}) {
+		t.Fatalf("page minor mode and noun minor mode should meet")
+	}
+	if keymap.CanMeet(keymap.Binding{Mode: "minor.page.tasks"}, keymap.Binding{Mode: "minor.page.feed"}) {
+		t.Fatalf("two page minor modes must not meet")
+	}
+
+	// AnalyzeGaps options: VT ctrl aliases, f1..f20, live-pane mode, tool clashes.
+	rep := keymap.AnalyzeGaps([]keymap.Binding{
+		{Key: "x", Mode: "normal", When: "page==tasks", Action: "page.only"},
+		{Key: "g h", Mode: "normal", Action: "global.chord"},
+		{Key: "g", Mode: "minor.task", Action: "minor.single"},
+		{Key: "g x", Mode: "minor.task", Action: "minor.chord"},
+		{Key: "ctrl+a", Mode: "minor.pane.live", Action: "live.prefix"},
+		{Key: "ctrl+a d", Mode: "minor.pane.live", Action: "live.detach"},
+		{Key: "ctrl+a", Mode: "terminal", Action: "terminal.prefix"},
+		{Key: "f14", Mode: "normal", Action: "global.fn"},
+	}, keymap.GapOptions{
+		ExcludeVTCtrlAliases: true,
+		MaxFunctionKey:       20,
+		LivePaneMode:         "minor.pane.live",
+	})
+	if slices.Contains(rep.OpenCtrl, "ctrl+m") || !slices.Contains(rep.OpenFunction, "f20") || slices.Contains(rep.OpenFunction, "f14") {
+		t.Fatalf("GapOptions failed: OpenCtrl=%v OpenFunction=%v", rep.OpenCtrl, rep.OpenFunction)
+	}
+	if len(rep.MinorEncroachments) != 1 || rep.MinorEncroachments[0].Action != "minor.single" {
+		t.Fatalf("unexpected MinorEncroachments: %+v", rep.MinorEncroachments)
 	}
 }
