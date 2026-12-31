@@ -508,6 +508,9 @@ func modeMatchesWithCustom(mode string, custom bool, f FactSource) bool {
 		if slices.Contains(f.FactMinorModes(), mode) {
 			return true
 		}
+		if IsSubPageMinorMode(mode) {
+			return false
+		}
 		return !custom && f.FactPage() == pageID && f.FactString("pageModeOff") != mode
 	}
 	if strings.HasPrefix(mode, "minor.") {

@@ -397,9 +397,12 @@ Package keymap implements data-driven modal key resolution (major modes, stackab
 - `func CompactKey(key string) string` — CompactKey formats a key sequence for tight pills (`ctrl+m` -> `^m`, `ctrl+a d` -> `^a d`). Non-letter ctrl keys (such as `ctrl+right`) and other modifiers are preserved verbatim.
 - `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts. Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, and `hasProp:<name>`.
 - `func EvalWhenSource(expr string, f FactSource) bool` — EvalWhenSource evaluates a `when` guard expression against any FactSource.
-- `func IsPageMinorMode(mode string) bool` — IsPageMinorMode reports whether mode is a per-page minor mode (`minor.page.<pageId>`), distinct from the `minor.page` noun minor mode for custom `page` records.
+- `func IsPageMinorMode(mode string) bool` — IsPageMinorMode reports whether mode is a per-page or sub-page minor mode (`minor.page.<pageId>` or `minor.page.<pageId>.<region>`), distinct from the `minor.page` noun minor mo...
 - `func IsPageScopedWhen(expr string) bool` — IsPageScopedWhen reports whether a When expression constrains the active page or tab.
+- `func IsSubPageMinorMode(mode string) bool` — IsSubPageMinorMode reports whether mode is a focused sub-region minor mode beneath a page (`minor.page.<pageId>.<region>`, 4+ dot segments).
+- `func PageMinorModeOwner(mode string) (pageID string, ok bool)` — PageMinorModeOwner returns the owning page ID for both page-wide (`minor.page.<pageId>`) and sub-page (`minor.page.<pageId>.<region>`) minor modes.
 - `func ScopeLabel(s Scope) string` — ScopeLabel returns the human-readable name for a ContextChain ring.
+- `func ShadowsCleanly(a, b Binding) bool` — ShadowsCleanly reports whether a and b sit at strictly different ContextChain precedence tiers so one deterministically shadows the other as intentional fallback rather than an ...
 - `func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]string` — ToolRemaps returns the keys that stored bindings of toolMode assign to actions of a tool where the tool itself declares different keys.
 
 ### Types

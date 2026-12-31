@@ -45,10 +45,36 @@ func IsPageScopedWhen(expr string) bool {
 	return false
 }
 
-// IsPageMinorMode reports whether mode is a per-page minor mode (`minor.page.<pageId>`),
-// distinct from the `minor.page` noun minor mode for custom `page` records.
+// IsPageMinorMode reports whether mode is a per-page or sub-page minor mode
+// (`minor.page.<pageId>` or `minor.page.<pageId>.<region>`), distinct from the
+// `minor.page` noun minor mode for custom `page` records.
 func IsPageMinorMode(mode string) bool {
 	return strings.HasPrefix(mode, "minor.page.")
+}
+
+// IsSubPageMinorMode reports whether mode is a focused sub-region minor mode
+// beneath a page (`minor.page.<pageId>.<region>`, 4+ dot segments).
+func IsSubPageMinorMode(mode string) bool {
+	rest, ok := strings.CutPrefix(mode, "minor.page.")
+	if !ok {
+		return false
+	}
+	pageID, region, hasDot := strings.Cut(rest, ".")
+	return hasDot && pageID != "" && region != ""
+}
+
+// PageMinorModeOwner returns the owning page ID for both page-wide
+// (`minor.page.<pageId>`) and sub-page (`minor.page.<pageId>.<region>`) minor modes.
+func PageMinorModeOwner(mode string) (pageID string, ok bool) {
+	rest, hasPrefix := strings.CutPrefix(mode, "minor.page.")
+	if !hasPrefix || rest == "" {
+		return "", false
+	}
+	pageID, _, _ = strings.Cut(rest, ".")
+	if pageID == "" {
+		return "", false
+	}
+	return pageID, true
 }
 
 func hasWhenToken(expr, token string) bool {
@@ -86,20 +112,23 @@ func contextChainRank(b Binding, custom bool) int {
 	if hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || hasWhenToken(b.When, "finding") || b.Mode == "minor.pane.live" {
 		return 1
 	}
-	if IsPageMinorMode(b.Mode) {
+	if IsSubPageMinorMode(b.Mode) {
 		return 3
+	}
+	if IsPageMinorMode(b.Mode) {
+		return 4
 	}
 	if strings.HasPrefix(b.Mode, "minor.") {
 		return 2
 	}
 	if IsPageScopedWhen(b.When) {
-		return 3
-	}
-	if hasWhenToken(b.When, "overlayOpen") || hasWhenToken(b.When, "filtering") {
 		return 4
 	}
-	if b.Action == "ui.motion" {
-		return 6
+	if hasWhenToken(b.When, "overlayOpen") || hasWhenToken(b.When, "filtering") {
+		return 5
 	}
-	return 5
+	if b.Action == "ui.motion" {
+		return 7
+	}
+	return 6
 }

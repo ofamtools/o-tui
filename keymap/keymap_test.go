@@ -140,3 +140,286 @@ func TestFourRestoredRulesAndNewFeatures(t *testing.T) {
 		t.Fatalf("unexpected MinorEncroachments: %+v", rep.MinorEncroachments)
 	}
 }
+
+func TestSubPageMinorModeHelpers(t *testing.T) {
+	cases := []struct {
+		mode      string
+		wantPage  bool
+		wantSub   bool
+		wantOwner string
+		wantOK    bool
+		wantScope keymap.Scope
+	}{
+		{"minor.page.data", true, false, "data", true, keymap.ScopePage},
+		{"minor.page.data.table", true, true, "data", true, keymap.ScopePage},
+		{"minor.page.focus.welcome", true, true, "focus", true, keymap.ScopePage},
+		{"minor.page.data.table.cell", true, true, "data", true, keymap.ScopePage},
+		{"minor.page", false, false, "", false, keymap.ScopeNoun},
+		{"minor.page.", true, false, "", false, keymap.ScopePage},
+		{"minor.page.data.", true, false, "data", true, keymap.ScopePage},
+		{"minor.task", false, false, "", false, keymap.ScopeNoun},
+		{"normal", false, false, "", false, keymap.ScopeGlobal},
+		{"", false, false, "", false, keymap.ScopeGlobal},
+	}
+	for _, tc := range cases {
+		if got := keymap.IsPageMinorMode(tc.mode); got != tc.wantPage {
+			t.Errorf("IsPageMinorMode(%q) = %v, want %v", tc.mode, got, tc.wantPage)
+		}
+		if got := keymap.IsSubPageMinorMode(tc.mode); got != tc.wantSub {
+			t.Errorf("IsSubPageMinorMode(%q) = %v, want %v", tc.mode, got, tc.wantSub)
+		}
+		owner, ok := keymap.PageMinorModeOwner(tc.mode)
+		if owner != tc.wantOwner || ok != tc.wantOK {
+			t.Errorf("PageMinorModeOwner(%q) = (%q, %v), want (%q, %v)", tc.mode, owner, ok, tc.wantOwner, tc.wantOK)
+		}
+		if got := keymap.BindingScope(keymap.Binding{Mode: tc.mode}); got != tc.wantScope {
+			t.Errorf("BindingScope(%q) = %v, want %v", tc.mode, got, tc.wantScope)
+		}
+	}
+}
+
+func TestSubPageMinorModePrecedence(t *testing.T) {
+	r := keymap.NewResolver([]keymap.Binding{
+		{ID: "global.x", Key: "x", Mode: "normal", Action: "global.x"},
+		{ID: "page.x", Key: "x", Mode: "minor.page.data", Action: "data.page.x"},
+		{ID: "sub.table.x", Key: "x", Mode: "minor.page.data.table", Action: "data.table.x"},
+		{ID: "sub.nouns.x", Key: "x", Mode: "minor.page.data.nouns", Action: "data.nouns.x"},
+		{ID: "noun.task.x", Key: "x", Mode: "minor.task", Action: "task.x"},
+		{ID: "dot.x", Key: "x", Mode: "normal", When: "dotFocused", Action: "dot.x"},
+		{ID: "page.only.p", Key: "p", Mode: "minor.page.data", Action: "data.page.p"},
+	}, nil)
+
+	// Sub-page minor mode (rank 3) beats parent page minor mode (rank 4) and global (rank 6).
+	fTable := keymap.Facts{
+		MajorMode:  "normal",
+		Page:       "data",
+		MinorModes: []string{"minor.page.data", "minor.page.data.table"},
+	}
+	if m := r.Feed("x", fTable); !m.Matched || m.Binding.Action != "data.table.x" {
+		t.Fatalf("expected minor.page.data.table to beat minor.page.data, got %+v", m)
+	}
+	// Parent page binding still resolves when sub-page does not bind key `p`.
+	if m := r.Feed("p", fTable); !m.Matched || m.Binding.Action != "data.page.p" {
+		t.Fatalf("expected fallback to parent minor.page.data on key p, got %+v", m)
+	}
+
+	// Sub-page minor mode must NOT auto-activate from Page=="data" alone; parent page wins instead.
+	fPageOnly := keymap.Facts{
+		MajorMode: "normal",
+		Page:      "data",
+	}
+	if m := r.Feed("x", fPageOnly); !m.Matched || m.Binding.Action != "data.page.x" {
+		t.Fatalf("expected minor.page.data without sub-page in MinorModes, got %+v", m)
+	}
+
+	// Noun minor mode (rank 2) still beats sub-page minor mode (rank 3).
+	fTaskOnTable := keymap.Facts{
+		MajorMode:  "normal",
+		Page:       "data",
+		MinorModes: []string{"minor.page.data", "minor.page.data.table", "minor.task"},
+	}
+	if m := r.Feed("x", fTaskOnTable); !m.Matched || m.Binding.Action != "task.x" {
+		t.Fatalf("expected minor.task (rank 2) to beat minor.page.data.table (rank 3), got %+v", m)
+	}
+
+	// Rank 1 (dotFocused) beats noun minor mode (rank 2) and sub-page minor mode (rank 3).
+	fDot := keymap.Facts{
+		MajorMode:  "normal",
+		Page:       "data",
+		MinorModes: []string{"minor.page.data", "minor.page.data.table", "minor.task"},
+		Flags:      map[string]bool{"dotFocused": true},
+	}
+	if m := r.Feed("x", fDot); !m.Matched || m.Binding.Action != "dot.x" {
+		t.Fatalf("expected dotFocused (rank 1) to beat minor.task and sub-page, got %+v", m)
+	}
+}
+
+func TestSubPageCanMeet(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b keymap.Binding
+		want bool
+	}{
+		{
+			name: "sibling sub-pages on same page never co-occur",
+			a:    keymap.Binding{Mode: "minor.page.data.nouns"},
+			b:    keymap.Binding{Mode: "minor.page.data.table"},
+			want: false,
+		},
+		{
+			name: "sub-pages on different pages never co-occur",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.page.focus.welcome"},
+			want: false,
+		},
+		{
+			name: "sub-page and different parent page never co-occur",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.page.focus"},
+			want: false,
+		},
+		{
+			name: "parent page and child sub-page can co-occur",
+			a:    keymap.Binding{Mode: "minor.page.data"},
+			b:    keymap.Binding{Mode: "minor.page.data.table"},
+			want: true,
+		},
+		{
+			name: "child sub-page and parent page can co-occur (symmetric)",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.page.data"},
+			want: true,
+		},
+		{
+			name: "sub-page and noun minor mode can co-occur",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.task"},
+			want: true,
+		},
+		{
+			name: "sub-page sets f.Page to owner so page==data matches",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "normal", When: "page==data"},
+			want: true,
+		},
+		{
+			name: "sub-page sets f.Page to owner so page==tasks rejects",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "normal", When: "page==tasks"},
+			want: false,
+		},
+		{
+			name: "parent and child with contradicting when clauses cannot meet",
+			a:    keymap.Binding{Mode: "minor.page.data", When: "filtering"},
+			b:    keymap.Binding{Mode: "minor.page.data.table", When: "!filtering"},
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		if got := keymap.CanMeet(tc.a, tc.b); got != tc.want {
+			t.Errorf("%s: CanMeet(%+v, %+v) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestShadowsCleanly(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b keymap.Binding
+		want bool
+	}{
+		{
+			name: "ScopeNoun vs ScopePage",
+			a:    keymap.Binding{Mode: "minor.task"},
+			b:    keymap.Binding{Mode: "minor.page.tasks"},
+			want: true,
+		},
+		{
+			name: "ScopeNoun vs sub-page ScopePage",
+			a:    keymap.Binding{Mode: "minor.task"},
+			b:    keymap.Binding{Mode: "minor.page.data.table"},
+			want: true,
+		},
+		{
+			name: "ScopePage vs ScopeGlobal",
+			a:    keymap.Binding{Mode: "minor.page.data"},
+			b:    keymap.Binding{Mode: "normal"},
+			want: true,
+		},
+		{
+			name: "sub-page vs ScopeGlobal",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "normal"},
+			want: true,
+		},
+		{
+			name: "sub-page vs its parent page",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.page.data"},
+			want: true,
+		},
+		{
+			name: "parent page vs its sub-page (symmetric)",
+			a:    keymap.Binding{Mode: "minor.page.data"},
+			b:    keymap.Binding{Mode: "minor.page.data.table"},
+			want: true,
+		},
+		{
+			name: "dotFocused vs ScopePage",
+			a:    keymap.Binding{Mode: "normal", When: "dotFocused"},
+			b:    keymap.Binding{Mode: "minor.page.data"},
+			want: true,
+		},
+		{
+			name: "dotFocused (rank 1) vs noun minor mode (rank 2)",
+			a:    keymap.Binding{Mode: "normal", When: "dotFocused"},
+			b:    keymap.Binding{Mode: "minor.task"},
+			want: true,
+		},
+		{
+			name: "minor.pane.live (rank 1) vs minor.pane (rank 2)",
+			a:    keymap.Binding{Mode: "minor.pane.live"},
+			b:    keymap.Binding{Mode: "minor.pane"},
+			want: true,
+		},
+		{
+			name: "liveAttach (rank 1) vs global normal (rank 6)",
+			a:    keymap.Binding{Mode: "normal", When: "liveAttach"},
+			b:    keymap.Binding{Mode: "normal"},
+			want: true,
+		},
+		{
+			name: "finding (rank 1) vs global normal (rank 6)",
+			a:    keymap.Binding{Mode: "normal", When: "finding"},
+			b:    keymap.Binding{Mode: "normal"},
+			want: true,
+		},
+		{
+			name: "two minor.page.data peers do not shadow cleanly",
+			a:    keymap.Binding{Mode: "minor.page.data", Action: "a"},
+			b:    keymap.Binding{Mode: "minor.page.data", Action: "b"},
+			want: false,
+		},
+		{
+			name: "two sibling sub-page peers do not shadow cleanly",
+			a:    keymap.Binding{Mode: "minor.page.data.nouns"},
+			b:    keymap.Binding{Mode: "minor.page.data.table"},
+			want: false,
+		},
+		{
+			name: "sub-page vs different page parent does not shadow cleanly",
+			a:    keymap.Binding{Mode: "minor.page.data.table"},
+			b:    keymap.Binding{Mode: "minor.page.tasks"},
+			want: false,
+		},
+		{
+			name: "two noun minor mode peers do not shadow cleanly",
+			a:    keymap.Binding{Mode: "minor.task"},
+			b:    keymap.Binding{Mode: "minor.pane"},
+			want: false,
+		},
+		{
+			name: "two same noun minor mode bindings do not shadow cleanly",
+			a:    keymap.Binding{Mode: "minor.task", Action: "a"},
+			b:    keymap.Binding{Mode: "minor.task", Action: "b"},
+			want: false,
+		},
+		{
+			name: "two global normal bindings do not shadow cleanly",
+			a:    keymap.Binding{Mode: "normal", Action: "a"},
+			b:    keymap.Binding{Mode: "normal", Action: "ui.motion"},
+			want: false,
+		},
+		{
+			name: "two rank-1 bindings in same scope do not shadow cleanly",
+			a:    keymap.Binding{Mode: "normal", When: "liveAttach"},
+			b:    keymap.Binding{Mode: "normal", When: "finding"},
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		if got := keymap.ShadowsCleanly(tc.a, tc.b); got != tc.want {
+			t.Errorf("%s: ShadowsCleanly(%+v, %+v) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
+		}
+	}
+}

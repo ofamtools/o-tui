@@ -6,11 +6,25 @@ import "strings"
 // For each pair of `||` branches it builds the state that both ask for and lets EvalWhen judge it.
 func CanMeet(a, b Binding) bool {
 	if strings.HasPrefix(a.Mode, "minor.") && strings.HasPrefix(b.Mode, "minor.") && a.Mode != b.Mode {
-		// Two distinct noun minor modes or two distinct page minor modes cannot meet;
-		// a page minor mode and a noun minor mode CAN meet on that page.
-		if IsPageMinorMode(a.Mode) == IsPageMinorMode(b.Mode) {
+		aPage, bPage := IsPageMinorMode(a.Mode), IsPageMinorMode(b.Mode)
+		switch {
+		case !aPage && !bPage:
+			// Two distinct noun minor modes cannot meet.
 			return false
+		case aPage && bPage:
+			ownerA, okA := PageMinorModeOwner(a.Mode)
+			ownerB, okB := PageMinorModeOwner(b.Mode)
+			if !okA || !okB || ownerA != ownerB {
+				// Two distinct pages cannot meet.
+				return false
+			}
+			if IsSubPageMinorMode(a.Mode) && IsSubPageMinorMode(b.Mode) {
+				// Two distinct sibling sub-page modes on the same page never co-occur.
+				return false
+			}
+			// Parent page minor mode and its child sub-page minor mode CAN co-occur.
 		}
+		// A page (or sub-page) minor mode and a noun minor mode CAN meet on that page.
 	}
 	for _, x := range strings.Split(a.When, "||") {
 		for _, y := range strings.Split(b.When, "||") {
@@ -23,6 +37,33 @@ func CanMeet(a, b Binding) bool {
 	return false
 }
 
+// ShadowsCleanly reports whether a and b sit at strictly different ContextChain
+// precedence tiers so one deterministically shadows the other as intentional
+// fallback rather than an ambiguous same-ring clash:
+//   - strictly different ContextChain rings (BindingScope(a) != BindingScope(b)),
+//   - a sub-page minor mode (minor.page.<page>.<region>) shadowing its parent
+//     page minor mode (minor.page.<page>), or
+//   - a rank-1 focus/live/finding binding shadowing a lower-rank binding.
+func ShadowsCleanly(a, b Binding) bool {
+	if BindingScope(a) != BindingScope(b) {
+		return true
+	}
+	if isSubPageParentPair(a.Mode, b.Mode) {
+		return true
+	}
+	ra, rb := contextChainRank(a, false), contextChainRank(b, false)
+	return (ra == 1 && rb > 1) || (rb == 1 && ra > 1)
+}
+
+func isSubPageParentPair(a, b string) bool {
+	if IsSubPageMinorMode(a) == IsSubPageMinorMode(b) {
+		return false
+	}
+	ownerA, okA := PageMinorModeOwner(a)
+	ownerB, okB := PageMinorModeOwner(b)
+	return okA && okB && ownerA == ownerB
+}
+
 // factsFor constructs a synthetic Facts satisfying positive clauses and modes.
 // When clauses contradict each other, only one wins and the other fails EvalWhen.
 func factsFor(clauses string, modes ...string) Facts {
@@ -32,7 +73,7 @@ func factsFor(clauses string, modes ...string) Facts {
 		Strings:   map[string]string{},
 	}
 	for _, mode := range modes {
-		if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if pageID, ok := PageMinorModeOwner(mode); ok {
 			f.MinorModes = append(f.MinorModes, mode)
 			f.Page = pageID
 		} else if kind, minor := strings.CutPrefix(mode, "minor."); minor {
