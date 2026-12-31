@@ -124,9 +124,210 @@ func (m modeOverrideFacts) FactHasPropType(propType string) bool {
 }
 func (m modeOverrideFacts) FactIsZero() bool { return false }
 
+type whenOp uint8
+
+const (
+	whenFlag whenOp = iota
+	whenEq
+	whenNeq
+	whenMinor
+	whenHasProp
+	whenHasPropType
+)
+
+type whenClause struct {
+	op  whenOp
+	neg bool
+	key string
+	val string
+}
+
+var emptyFactSource FactSource = Facts{}
+
+func parseWhenClause(clause string) whenClause {
+	if k, v, ok := strings.Cut(clause, "!="); ok {
+		return whenClause{
+			op:  whenNeq,
+			key: strings.TrimSpace(k),
+			val: strings.Trim(strings.TrimSpace(v), `"'`),
+		}
+	}
+	if k, v, ok := strings.Cut(clause, "=="); ok {
+		return whenClause{
+			op:  whenEq,
+			key: strings.TrimSpace(k),
+			val: strings.Trim(strings.TrimSpace(v), `"'`),
+		}
+	}
+	neg := false
+	if after, isNeg := strings.CutPrefix(clause, "!"); isNeg {
+		neg = true
+		clause = strings.TrimSpace(after)
+	}
+	if minor, ok := strings.CutPrefix(clause, "minor:"); ok {
+		return whenClause{op: whenMinor, neg: neg, key: minor}
+	}
+	if prop, ok := strings.CutPrefix(clause, "hasProp:"); ok {
+		return whenClause{op: whenHasProp, neg: neg, key: prop}
+	}
+	if propType, ok := strings.CutPrefix(clause, "hasPropType:"); ok {
+		return whenClause{op: whenHasPropType, neg: neg, key: propType}
+	}
+	return whenClause{op: whenFlag, neg: neg, key: clause}
+}
+
+func compileWhen(expr string) [][]whenClause {
+	expr = strings.TrimSpace(expr)
+	if expr == "" {
+		return nil
+	}
+	var branches [][]whenClause
+	for {
+		branch, rest, hasOr := strings.Cut(expr, "||")
+		var ands []whenClause
+		for {
+			raw, andRest, hasAnd := strings.Cut(branch, "&&")
+			if clause := strings.TrimSpace(raw); clause != "" {
+				ands = append(ands, parseWhenClause(clause))
+			}
+			if !hasAnd {
+				break
+			}
+			branch = andRest
+		}
+		branches = append(branches, ands)
+		if !hasOr {
+			break
+		}
+		expr = rest
+	}
+	return branches
+}
+
+func evalClause(c whenClause, f FactSource) bool {
+	switch c.op {
+	case whenNeq:
+		return f.FactString(c.key) != c.val
+	case whenEq:
+		return f.FactString(c.key) == c.val
+	case whenMinor:
+		v := slices.Contains(f.FactMinorModes(), c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	case whenHasProp:
+		v := f.FactHasProp(c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	case whenHasPropType:
+		v := false
+		if pt, ok := f.(PropTypeFactSource); ok {
+			v = pt.FactHasPropType(c.key)
+		}
+		if c.neg {
+			return !v
+		}
+		return v
+	default:
+		v := f.FactFlag(c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	}
+}
+
+func evalCompiledWhen(branches [][]whenClause, f FactSource) bool {
+	if len(branches) == 0 {
+		return true
+	}
+	if f == nil {
+		f = emptyFactSource
+	}
+	for _, ands := range branches {
+		ok := true
+		for _, c := range ands {
+			if !evalClause(c, f) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+func evalClauseFacts(c whenClause, f *Facts) bool {
+	switch c.op {
+	case whenNeq:
+		return f.String(c.key) != c.val
+	case whenEq:
+		return f.String(c.key) == c.val
+	case whenMinor:
+		v := slices.Contains(f.MinorModes, c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	case whenHasProp:
+		v := f.FactHasProp(c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	case whenHasPropType:
+		v := f.FactHasPropType(c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	default:
+		v := f.Flag(c.key)
+		if c.neg {
+			return !v
+		}
+		return v
+	}
+}
+
 // EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts.
 // Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, `hasProp:<name>`, and `hasPropType:<type>`.
-func EvalWhen(expr string, f Facts) bool { return EvalWhenSource(expr, f) }
+func EvalWhen(expr string, f Facts) bool {
+	expr = strings.TrimSpace(expr)
+	if expr == "" {
+		return true
+	}
+	for {
+		branch, rest, hasOr := strings.Cut(expr, "||")
+		if evalAndFacts(branch, &f) {
+			return true
+		}
+		if !hasOr {
+			return false
+		}
+		expr = rest
+	}
+}
+
+func evalAndFacts(branch string, f *Facts) bool {
+	for {
+		raw, rest, hasAnd := strings.Cut(branch, "&&")
+		if clause := strings.TrimSpace(raw); clause != "" {
+			if !evalClauseFacts(parseWhenClause(clause), f) {
+				return false
+			}
+		}
+		if !hasAnd {
+			return true
+		}
+		branch = rest
+	}
+}
 
 // EvalWhenSource evaluates a `when` guard expression against any FactSource.
 func EvalWhenSource(expr string, f FactSource) bool {
@@ -135,64 +336,33 @@ func EvalWhenSource(expr string, f FactSource) bool {
 		return true
 	}
 	if f == nil {
-		f = Facts{}
+		f = emptyFactSource
 	}
-	for _, branch := range strings.Split(expr, "||") {
+	for {
+		branch, rest, hasOr := strings.Cut(expr, "||")
 		if evalAnd(branch, f) {
 			return true
 		}
+		if !hasOr {
+			return false
+		}
+		expr = rest
 	}
-	return false
 }
 
 func evalAnd(branch string, f FactSource) bool {
-	for _, raw := range strings.Split(branch, "&&") {
-		clause := strings.TrimSpace(raw)
-		if clause == "" {
-			continue
-		}
-		if k, v, ok := strings.Cut(clause, "!="); ok {
-			if f.FactString(strings.TrimSpace(k)) == strings.Trim(strings.TrimSpace(v), `"'`) {
+	for {
+		raw, rest, hasAnd := strings.Cut(branch, "&&")
+		if clause := strings.TrimSpace(raw); clause != "" {
+			if !evalClause(parseWhenClause(clause), f) {
 				return false
 			}
-			continue
 		}
-		if k, v, ok := strings.Cut(clause, "=="); ok {
-			if f.FactString(strings.TrimSpace(k)) != strings.Trim(strings.TrimSpace(v), `"'`) {
-				return false
-			}
-			continue
+		if !hasAnd {
+			return true
 		}
-		neg := false
-		if after, isNeg := strings.CutPrefix(clause, "!"); isNeg {
-			neg = true
-			clause = strings.TrimSpace(after)
-		}
-		val := evalBool(clause, f)
-		if neg {
-			val = !val
-		}
-		if !val {
-			return false
-		}
+		branch = rest
 	}
-	return true
-}
-
-func evalBool(name string, f FactSource) bool {
-	if minor, ok := strings.CutPrefix(name, "minor:"); ok {
-		return slices.Contains(f.FactMinorModes(), minor)
-	}
-	if prop, ok := strings.CutPrefix(name, "hasProp:"); ok {
-		return f.FactHasProp(prop)
-	}
-	if propType, ok := strings.CutPrefix(name, "hasPropType:"); ok {
-		if pt, ok := f.(PropTypeFactSource); ok {
-			return pt.FactHasPropType(propType)
-		}
-		return false
-	}
-	return f.FactFlag(name)
 }
 
 // MatchResult describes the result of feeding one terminal key into a Resolver.
@@ -209,6 +379,7 @@ type MatchResult struct {
 type Resolver struct {
 	mu       sync.RWMutex
 	bindings []Binding
+	whens    [][][]whenClause
 	custom   []bool
 	pending  []string
 	keyCache map[string]string
@@ -303,14 +474,17 @@ func (r *Resolver) Reload(defaults []Binding, overrides []Override) {
 	})
 
 	bindings := make([]Binding, len(list))
+	whens := make([][][]whenClause, len(list))
 	custom := make([]bool, len(list))
 	for i, e := range list {
 		bindings[i] = e.binding
+		whens[i] = compileWhen(e.binding.When)
 		custom[i] = e.custom
 	}
 
 	r.mu.Lock()
 	r.bindings = bindings
+	r.whens = whens
 	r.custom = custom
 	r.keyCache = nil
 	r.mu.Unlock()
@@ -395,7 +569,7 @@ func (r *Resolver) activeLocked(f FactSource) []Binding {
 	}
 	var hits []matched
 	for i, b := range r.bindings {
-		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !EvalWhenSource(b.When, f) {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !evalCompiledWhen(r.whens[i], f) {
 			continue
 		}
 		hits = append(hits, matched{binding: b, custom: r.custom[i], idx: i})
@@ -524,7 +698,7 @@ func (r *Resolver) HasCustomMatchSource(keyName string, f FactSource) bool {
 	prefix := seq + " "
 	seenKey := map[string]struct{}{}
 	for i, b := range r.bindings {
-		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !EvalWhenSource(b.When, f) {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], f) || !evalCompiledWhen(r.whens[i], f) {
 			continue
 		}
 		if _, dup := seenKey[b.Key]; dup {

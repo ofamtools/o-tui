@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"strconv"
+	"unicode/utf8"
 
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-term/vt/hyperlink"
@@ -188,6 +189,23 @@ func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attr
 	return cx
 }
 
+func runeDisplayWidth(r rune) int {
+	if r >= 0x20 && r < 0x7f {
+		return 1
+	}
+	return runewidth.RuneWidth(r)
+}
+
+func stringDisplayWidth(s string) int {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b < 0x20 || b >= 0x7f {
+			return runewidth.StringWidth(s)
+		}
+	}
+	return len(s)
+}
+
 func (s *Screen) drawTextRaw(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int {
 	if y < 0 || y >= s.height || maxWidth <= 0 {
 		return x
@@ -205,7 +223,7 @@ func (s *Screen) drawTextRaw(x, y, maxWidth int, text string, fg, bg vt.Color, a
 		if r == '\t' {
 			r = ' '
 		}
-		rw := runewidth.RuneWidth(r)
+		rw := runeDisplayWidth(r)
 		if rw <= 0 {
 			continue
 		}
@@ -225,35 +243,142 @@ func (s *Screen) drawTextRaw(x, y, maxWidth int, text string, fg, bg vt.Color, a
 
 // DrawTruncated draws text truncated with "…" if it exceeds maxWidth.
 func (s *Screen) DrawTruncated(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int {
-	if maxWidth <= 0 {
+	if maxWidth <= 0 || y < 0 || y >= s.height {
 		return x
 	}
-	if runewidth.StringWidth(text) <= maxWidth {
-		return s.DrawText(x, y, maxWidth, text, fg, bg, attrs)
+	limit := x + maxWidth
+	if limit > s.width {
+		limit = s.width
 	}
-	if maxWidth == 1 {
-		return s.DrawText(x, y, 1, "…", fg, bg, attrs)
+	rowOff := y * s.width
+	cx := x
+	width := 0
+	var pendingRune rune
+	pendingW := 0
+	cutIdx := 0
+	truncated := false
+
+	for idx, r := range text {
+		if r == '\n' || r == '\r' {
+			break
+		}
+		if r == '\t' {
+			r = ' '
+		}
+		rw := runeDisplayWidth(r)
+		if rw <= 0 {
+			continue
+		}
+		if pendingRune != 0 || width+rw > maxWidth {
+			truncated = true
+			break
+		}
+		if width+rw == maxWidth {
+			pendingRune = r
+			pendingW = rw
+			cutIdx = idx
+			continue
+		}
+		if cx+rw <= limit {
+			if cx >= 0 {
+				s.back[rowOff+cx] = vt.Cell{Rune: r, FG: fg, BG: bg, Attrs: attrs, Width: uint8(rw)}
+				if rw == 2 && cx+1 < limit {
+					s.back[rowOff+cx+1] = vt.Cell{Rune: 0, FG: fg, BG: bg, Attrs: attrs, Width: 0}
+				}
+			}
+			cx += rw
+		}
+		width += rw
+		if s.onDrawText != nil {
+			cutIdx = idx + utf8.RuneLen(r)
+		}
 	}
-	trunc := runewidth.Truncate(text, maxWidth, "…")
-	return s.DrawText(x, y, maxWidth, trunc, fg, bg, attrs)
+
+	if truncated {
+		if cx+1 <= limit {
+			if cx >= 0 {
+				s.back[rowOff+cx] = vt.Cell{Rune: '…', FG: fg, BG: bg, Attrs: attrs, Width: 1}
+			}
+			cx++
+		}
+		if s.onDrawText != nil && cx > x {
+			s.onDrawText(x, y, cx-x, text[:cutIdx]+"…")
+		}
+		return cx
+	}
+
+	if pendingRune != 0 && cx+pendingW <= limit {
+		if cx >= 0 {
+			s.back[rowOff+cx] = vt.Cell{Rune: pendingRune, FG: fg, BG: bg, Attrs: attrs, Width: uint8(pendingW)}
+			if pendingW == 2 && cx+1 < limit {
+				s.back[rowOff+cx+1] = vt.Cell{Rune: 0, FG: fg, BG: bg, Attrs: attrs, Width: 0}
+			}
+		}
+		cx += pendingW
+	}
+	if s.onDrawText != nil && cx > x {
+		s.onDrawText(x, y, cx-x, text)
+	}
+	return cx
 }
 
 // DrawBadge renders a compact semantic pill (" label ") and returns the x after the badge.
 func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold bool) int {
-	pill := " " + label + " "
-	w := runewidth.StringWidth(pill)
-	if x+w > maxX {
+	w := stringDisplayWidth(label) + 2
+	if x+w > maxX || y < 0 || y >= s.height || maxX-x <= 0 {
 		return x
 	}
 	var attrs vt.Attr
 	if bold {
 		attrs = vt.AttrBold
 	}
-	endX := s.drawTextRaw(x, y, maxX-x, pill, fg, bg, attrs)
-	if s.onDrawBadge != nil && endX > x {
-		s.onDrawBadge(x, y, endX-x, label)
+	limit := maxX
+	if limit > s.width {
+		limit = s.width
 	}
-	return endX
+	rowOff := y * s.width
+	cx := x
+	if cx < limit {
+		if cx >= 0 {
+			s.back[rowOff+cx] = vt.Cell{Rune: ' ', FG: fg, BG: bg, Attrs: attrs, Width: 1}
+		}
+		cx++
+	}
+	stopped := false
+	for _, r := range label {
+		if r == '\n' || r == '\r' {
+			stopped = true
+			break
+		}
+		if r == '\t' {
+			r = ' '
+		}
+		rw := runeDisplayWidth(r)
+		if rw <= 0 {
+			continue
+		}
+		if cx+rw > limit {
+			stopped = true
+			break
+		}
+		if cx >= 0 {
+			s.back[rowOff+cx] = vt.Cell{Rune: r, FG: fg, BG: bg, Attrs: attrs, Width: uint8(rw)}
+			if rw == 2 && cx+1 < limit {
+				s.back[rowOff+cx+1] = vt.Cell{Rune: 0, FG: fg, BG: bg, Attrs: attrs, Width: 0}
+			}
+		}
+		cx += rw
+	}
+	if !stopped && cx < limit {
+		if cx >= 0 {
+			s.back[rowOff+cx] = vt.Cell{Rune: ' ', FG: fg, BG: bg, Attrs: attrs, Width: 1}
+		}
+		cx++
+	}
+	if s.onDrawBadge != nil && cx > x {
+		s.onDrawBadge(x, y, cx-x, label)
+	}
+	return cx
 }
 
 // DrawBox draws a clean rounded box border around rect r and optionally fills its interior.

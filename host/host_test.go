@@ -260,3 +260,45 @@ func TestHostDrawHooksPaintersAndHitZones(t *testing.T) {
 		t.Fatalf("HitAt(0,0) = (%+v, %v), want scope=modal kind=row id=rec-1 index=0", z, ok)
 	}
 }
+
+func TestHostDoSettleDoesNotDoubleRead(t *testing.T) {
+	reads := 0
+	h := host.New(host.Spec{
+		View:    []byte(simpleListView),
+		Arrange: presenter.NewList,
+		Read: func(host.Snapshot) host.Reading {
+			reads++
+			return host.Reading{Lines: []host.Line{
+				{Key: "row-0", Values: func() []value.Field { return []value.Field{host.Text("title", "Row 0")} }},
+			}}
+		},
+		Do: func(host.Intent, host.Snapshot) ([]host.Effect, bool) {
+			return nil, false
+		},
+	})
+
+	h.Do(host.Settle{W: 40, H: 10, Scrolloff: 2}, host.StaticSnapshot{PastEnd: true})
+	if reads != 1 {
+		t.Fatalf("Host.Do(Settle) called Read %d times, want 1", reads)
+	}
+
+	// When Spec.Do explicitly handles Settle (handled=true), the post-Do Refresh still runs.
+	handledReads := 0
+	h2 := host.New(host.Spec{
+		View:    []byte(simpleListView),
+		Arrange: presenter.NewList,
+		Read: func(host.Snapshot) host.Reading {
+			handledReads++
+			return host.Reading{Lines: []host.Line{
+				{Key: "row-0", Values: func() []value.Field { return []value.Field{host.Text("title", "Row 0")} }},
+			}}
+		},
+		Do: func(host.Intent, host.Snapshot) ([]host.Effect, bool) {
+			return nil, true
+		},
+	})
+	h2.Do(host.Settle{W: 40, H: 10}, nil)
+	if handledReads != 2 {
+		t.Fatalf("Host.Do(Settle) with handled=true called Read %d times, want 2", handledReads)
+	}
+}

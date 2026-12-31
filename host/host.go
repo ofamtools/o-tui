@@ -275,7 +275,9 @@ func (h *Host) Do(in Intent, s Snapshot) []Effect {
 	if !done {
 		out = append(out, h.step(in, s)...)
 	}
-	h.Refresh(s)
+	if _, isSettle := in.(Settle); done || !isSettle || !h.read {
+		h.Refresh(s)
+	}
 	h.settle()
 	return out
 }
