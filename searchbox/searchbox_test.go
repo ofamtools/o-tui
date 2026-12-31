@@ -6,6 +6,7 @@ import (
 
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/screen"
+	"ofam.dev/o-tui/value"
 )
 
 func TestDrawHighlightedUsesNonFocusSemanticTokenAndRespectsOptOut(t *testing.T) {
@@ -112,5 +113,45 @@ func TestLeadingSlashInFilterAndBoxOperations(t *testing.T) {
 	box.Return("restored")
 	if box.Text() != "restored" || box.Caret() != len("restored") {
 		t.Fatalf("after Return: text=%q caret=%d", box.Text(), box.Caret())
+	}
+}
+
+func TestDrawDisplayInlineAndSummary(t *testing.T) {
+	sc := screen.NewScreen(40, 3)
+	pal := screen.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+
+	choices := value.Display{
+		Kind:       value.DisplayChoice,
+		Now:        "on",
+		Default:    "off",
+		HasDefault: true,
+		Choices:    []string{"on", "off"},
+	}
+	if !FitsDisplay(choices, 20) || FitsDisplay(choices, 6) {
+		t.Fatalf("FitsDisplay(20)=%v FitsDisplay(6)=%v", FitsDisplay(choices, 20), FitsDisplay(choices, 6))
+	}
+	DrawDisplay(sc, 0, 0, 20, choices, DisplayStyle{
+		BG: pal.Bg, Palette: pal, Marked: 1,
+		Find: func(s string) []Span { return MatchSpans("on", s, "substring") },
+	})
+	// Active choice "on" uses pal.Accent background on its leading padding cell; marked choice uses ‹off°›.
+	if got := sc.CellAt(0, 0).BG; got != pal.Accent {
+		t.Fatalf("active choice padding BG = %v, want pal.Accent", got)
+	}
+	if got := sc.CellAt(4, 0).Rune; got != '‹' {
+		t.Fatalf("marked choice opener = %q, want '‹'", got)
+	}
+
+	// Narrow width falls back to summary ("on · 1 of 2 choices").
+	DrawDisplay(sc, 0, 1, 30, value.Display{Kind: value.DisplayKnown, Now: "cyan", Word: "color"}, DisplayStyle{
+		BG: pal.Bg, Palette: pal, Marked: -1,
+		Find: func(s string) []Span { return MatchSpans("cyan", s, "substring") },
+	})
+	if got := sc.CellAt(1, 1).Rune; got != 'c' {
+		t.Fatalf("summary row char 1 = %q, want 'c'", got)
+	}
+	if sc.CellAt(1, 1).Attrs&vt.AttrUnderline == 0 {
+		t.Fatal("expected search match highlight on summary value")
 	}
 }

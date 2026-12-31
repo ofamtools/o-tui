@@ -19,6 +19,15 @@ func TestEncapsulation(t *testing.T) {
 		"composer/composer.go":   {"Box"},
 		"input/input.go":         {"Dialog"},
 		"reader/reader.go":       {"View"},
+		"colorpick/colorpick.go": {"Picker"},
+		"themepick/themepick.go": {"Picker"},
+		"editor/editor.go":       {"Editor"},
+		"editor/file.go":         {"file"},
+		"editor/tree.go":         {"treeLens"},
+		"editor/sheet.go":        {"sheetLens"},
+		"editor/outline.go":      {"headLens"},
+		"editor/text.go":         {"textLens"},
+		"editor/preview.go":      {"previewLens"},
 	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {

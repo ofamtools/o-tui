@@ -83,9 +83,10 @@ func (CustomIntent) hostIntent() {}
 // Effect is a side-effect returned by Spec.Do and forwarded out of Host.Do.
 type Effect any
 
-// Cursor describes the host's list cursor and visible viewport bounds.
+// Cursor describes the host's list or grid cursor and visible viewport bounds.
 type Cursor struct {
 	At, Size, Chrome, RowHeight int
+	Columns                     int
 	ViewTop, ViewBottom         int
 	HasViewport                 bool
 	InHistory                   bool

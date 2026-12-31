@@ -2,6 +2,135 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-tui/colorpick` (`package colorpick`)
+
+Package colorpick provides a visual color swatch grid picker supporting both semantic palette token names and TrueColor #RRGGBB hex codes with live custom hex input and contrast...
+
+### Functions
+- `func ContrastFG(bg vt.Color, pal screen.Palette) vt.Color` — ContrastFG chooses a high-contrast dark or light foreground color for text drawn over bg.
+- `func HexOfColor(c vt.Color) string` — HexOfColor formats an RGB vt.Color as "#RRGGBB" (falling back to "#94A3B8" for non-RGB colors).
+- `func NormalizeHex(raw string) (string, bool)` — NormalizeHex parses "#RGB" or "#RRGGBB" (with or without leading '#') into uppercase "#RRGGBB".
+- `func SwatchColor(sw Swatch, hexMode bool, pal screen.Palette) vt.Color` — SwatchColor resolves sw to a TrueColor vt.Color under pal (preferring sw.Hex in hexMode, or pal.SemanticColor(sw.Name) in semantic mode).
+
+### Types
+#### `type Cancelled`
+Cancelled is emitted when the user closes the color picker without picking.
+```go
+type Cancelled struct {
+}
+```
+
+#### `type DrawFilterBarFunc`
+DrawFilterBarFunc paints a custom filter bar row inside [x, x+w) at y. When nil in DrawOptions, Picker renders a built-in filter bar.
+```go
+type DrawFilterBarFunc func(scr *screen.Screen, x, y, w int, editing bool, buf *textedit.Buffer, matched, total int, pal screen.Palette)
+```
+
+#### `type DrawOptions`
+DrawOptions configures one frame of Picker.Draw.
+```go
+type DrawOptions struct {
+	Live		bool
+	Filter		FilterFunc
+	DrawFilterBar	DrawFilterBarFunc
+}
+```
+
+#### `type Event`
+Event is a sealed outcome returned by Picker.Command or Picker.Click.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type FilterFunc`
+FilterFunc reports whether sw matches query. Returning nil from Options or SetFilter uses the built-in fuzzy searchbox matcher over Swatch Name, Hex, and Group.
+```go
+type FilterFunc func(query string, sw Swatch) bool
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default key binding for the color picker.
+```go
+type KeyBinding struct {
+	Key	string
+	Mode	string
+	When	string
+	Command	string
+}
+```
+- `func DefaultKeys(hexMode bool) []KeyBinding` — DefaultKeys returns the standard color picker key bindings.
+
+#### `type Options`
+Options configures a new color Picker.
+```go
+type Options struct {
+	Title		string
+	Current		string
+	HexMode		bool
+	ExtraOptions	[]string
+	Swatches	[]Swatch
+}
+```
+
+#### `type Picked`
+Picked is emitted when the user confirms a semantic color name or "#RRGGBB" hex value.
+```go
+type Picked struct {
+	Value string
+}
+```
+
+#### `type Picker`
+Picker holds the strictly encapsulated state of a visual color swatch picker.
+```go
+type Picker struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(opts Options) *Picker` — New creates a color Picker configured by opts.
+- `func (p *Picker) Caret() int` — Caret returns the rune offset of the active input buffer cursor.
+- `func (p *Picker) Click(kind string, index int, double bool) Event` — Click handles a mouse click on a picker hit zone, confirming on double-click.
+- `func (p *Picker) Columns() int` — Columns returns the active swatch grid column count.
+- `func (p *Picker) Command(name string) Event` — Command executes a named picker command ("normal", "filter", "hex_input", "confirm_hex", "left", "right", "up", "down", "first", "last", "confirm", "close").
+- `func (p *Picker) Count() int` — Count returns the number of swatches matching the current filter.
+- `func (p *Picker) Current() string` — Current returns the initially selected color value.
+- `func (p *Picker) Cursor() host.Cursor` — Cursor describes the swatch grid cursor for standard navigation bindings.
+- `func (p *Picker) Draw(scr *screen.Screen, area screen.Rect, pal screen.Palette, opts DrawOptions)` — Draw paints the color picker into area on scr using pal without mutating Picker state.
+- `func (p *Picker) Edit(op string) bool` — Edit applies a readline editing operation (or moves swatch focus on previous/next while filtering).
+- `func (p *Picker) EditText() string` — EditText returns the text of the active input buffer (hex buffer or filter buffer).
+- `func (p *Picker) Editing() bool` — Editing reports whether text input (filter or hex entry) is active.
+- `func (p *Picker) Filtered() []Swatch` — Filtered returns a copy of the swatches matching the active filter.
+- `func (p *Picker) HexError() string` — HexError returns the latest custom hex validation error, or "".
+- `func (p *Picker) HexInput() bool` — HexInput reports whether custom #RRGGBB hex entry is active.
+- `func (p *Picker) HexMode() bool` — HexMode reports whether the picker returns TrueColor #RRGGBB hex codes.
+- `func (p *Picker) Query() string` — Query returns the current filter query string.
+- `func (p *Picker) ReplaceBeforeCaret(back int, text string)` — ReplaceBeforeCaret atomically replaces back runes before the caret in the active buffer.
+- `func (p *Picker) Select(index int)` — Select moves the cursor to swatch index.
+- `func (p *Picker) Selected() (Swatch, bool)` — Selected returns the currently focused swatch, if any.
+- `func (p *Picker) SetFilter(fn FilterFunc)` — SetFilter installs a custom swatch filter (nil restores the built-in fuzzy filter).
+- `func (p *Picker) Settle(w, h int)` — Settle updates viewport dimensions and clamps grid cursor and scroll offset.
+- `func (p *Picker) TextLen() int` — TextLen returns the rune length of the active input buffer.
+- `func (p *Picker) Title() string` — Title returns the picker's title.
+- `func (p *Picker) TopRow() int` — TopRow returns the 0-based index of the first visible swatch grid row.
+- `func (p *Picker) Total() int` — Total returns the unfiltered number of swatches.
+- `func (p *Picker) Type(r rune) bool` — Type delivers a typed rune while editing (filter or custom hex input).
+- `func (p *Picker) Wheel(delta int)` — Wheel moves the swatch cursor vertically by delta grid rows.
+
+#### `type Swatch`
+Swatch is one selectable color entry in the visual color picker.
+```go
+type Swatch struct {
+	Name	string
+	Hex	string
+	Group	string
+}
+```
+- `func ExtraHexSwatches() []Swatch` — ExtraHexSwatches returns a copy of the built-in surface, light, and accent hex swatches.
+- `func SemanticSwatches() []Swatch` — SemanticSwatches returns a copy of the built-in semantic palette token swatches.
+
+
 ## `ofam.dev/o-tui/composer` (`package composer`)
 
 Package composer provides a multi-line prompt editor with prompt history, keyed drafts, generic metadata slots, expand/collapse modes, and rich inline pill rendering.
@@ -263,6 +392,279 @@ type Status struct {
 ```
 
 
+## `ofam.dev/o-tui/editor` (`package editor`)
+
+Package editor provides a multi-file, multi-lens structured text editor built on ofam.dev/o-edit/modal and ofam.dev/o-edit/structdoc: JSON as an editable tree or table, CSV/TSV ...
+
+### Types
+#### `type Back`
+Back requests leaving the editor (e.g. after :q or :wq once saved).
+```go
+type Back struct {
+}
+```
+
+#### `type Choice`
+Choice is one selectable option inside a Pick event.
+```go
+type Choice struct {
+	ID, Label, Detail, Badge, Color string
+}
+```
+
+#### `type Copy`
+Copy copies Text to the clipboard with a human description What.
+```go
+type Copy struct {
+	Text	string
+	What	string
+}
+```
+
+#### `type Editor`
+Editor holds the strictly encapsulated state of open files, active lens, search box, and settings. Leaving a file preserves unsaved edits in memory.
+```go
+type Editor struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(opts Options) *Editor` — New creates an Editor configured by opts. A zero opts.Settings uses DefaultSettings(); call ApplySettings explicitly to disable every boolean setting.
+- `func (e *Editor) ApplySettings(s Settings)` — ApplySettings updates behavioral settings and syncs them into the active file/lens.
+- `func (e *Editor) Click(kind string, index, sub int) []Event` — Click handles a mouse click on a painted editor hit zone.
+- `func (e *Editor) Column(step int) []Event` — Column steps horizontally (column in table view, fold/descend in tree view).
+- `func (e *Editor) Command(name string, count int, arg string) []Event` — Command executes a named editor or lens command.
+- `func (e *Editor) CursorPos() modal.Pos` — CursorPos returns the 0-based (line, col) cursor position in the active file's text editor.
+- `func (e *Editor) Dirty() []string` — Dirty returns the paths of all open files with unsaved modifications.
+- `func (e *Editor) Draw(scr *screen.Screen, area screen.Rect, pal screen.Palette, live bool)` — Draw paints the editor (header, active lens body, and footer) into area on scr using pal.
+- `func (e *Editor) Edit(op string) []Event` — Edit applies a readline editing operation to the Vim modal text editor.
+- `func (e *Editor) Facts() Facts` — Facts returns a pure read-only snapshot of editor state for keymaps and host chrome.
+- `func (e *Editor) FileWritten(in FileWritten) []Event` — FileWritten reports the result of a host file write operation.
+- `func (e *Editor) Form() Form` — Form returns the detected document format of the active file, or "".
+- `func (e *Editor) HasFile() bool` — HasFile reports whether any file is currently open.
+- `func (e *Editor) InsertText(text string) []Event` — InsertText inserts pasted text into the active text view.
+- `func (e *Editor) Leave() []Event` — Leave flushes any pending draft immediately when the user navigates away or closes the window.
+- `func (e *Editor) OpenFile(in FileRead) []Event` — OpenFile opens or switches to a file delivered by the host.
+- `func (e *Editor) Path() string` — Path returns the path of the active file, or "".
+- `func (e *Editor) Press(name string, r rune) []Event` — Press forwards a raw key press to the Vim modal text editor.
+- `func (e *Editor) ReplaceText(back int, text string) []Event` — ReplaceText replaces back runes before the caret in text view with text.
+- `func (e *Editor) Search(in searchbox.Input) []Event` — Search delivers a searchbox input event, updating text search or structured lens filtering.
+- `func (e *Editor) SearchText() string` — SearchText returns the current query in the editor's search box.
+- `func (e *Editor) Select(index int) []Event` — Select moves the active lens cursor to row index.
+- `func (e *Editor) SetFilter(f Filter)` — SetFilter installs an external compiled Filter for tree, table, and outline lenses. Pass a zero Filter to restore the built-in fuzzy matcher over the search box.
+- `func (e *Editor) SetPreview(fn PreviewFunc)` — SetPreview updates the optional Markdown preview layout hook (nil restores reader.DefaultLayout).
+- `func (e *Editor) Settle(w, h, scrolloff int)` — Settle updates viewport dimensions and scrolloff for the active lens.
+- `func (e *Editor) Text() string` — Text returns the full current text buffer of the active file, or "".
+- `func (e *Editor) Type(r rune) []Event` — Type delivers a single typed rune to the Vim modal text editor.
+- `func (e *Editor) View() View` — View returns the active lens view of the current file, or "".
+- `func (e *Editor) Wheel(delta int) []Event` — Wheel scrolls the active lens by delta steps.
+
+#### `type Event`
+Event is a sealed side-effect requested by Editor for the host to perform.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type Facts`
+Facts is a pure read-only snapshot of Editor state for keymaps and host chrome.
+```go
+type Facts struct {
+	Open		bool
+	View		View
+	Form		Form
+	Changed		bool
+	Path		string
+	Scope		string
+	Across		int
+	HasAcross	bool
+	TakesKeys	bool
+	Editing		bool
+	Caret		int
+	TextLen		int
+	EditText	string
+	Search		searchbox.State
+	Cursor		host.Cursor
+}
+```
+
+#### `type FileRead`
+FileRead delivers file contents (and optional recovered draft) to Editor.OpenFile.
+```go
+type FileRead struct {
+	Path		string
+	Text		string
+	Stamp		string
+	HasDraft	bool
+	Draft		string
+	DraftOf		string
+	Err		error
+}
+```
+
+#### `type FileWritten`
+FileWritten reports the outcome of a host WriteFile effect to Editor.FileWritten.
+```go
+type FileWritten struct {
+	Path	string
+	Stamp	string
+	Changed	bool
+	Err	error
+}
+```
+
+#### `type Filter`
+Filter pairs a searchbox.Matcher with a cache key identifying its mode and query. When Matcher is nil, Editor uses a built-in fuzzy searchbox.SimpleMatcher over its search box.
+```go
+type Filter struct {
+	Key	string
+	Matcher	searchbox.Matcher
+}
+```
+
+#### `type Form`
+Form identifies the detected document format of an open file.
+```go
+type Form string
+```
+- `func DetectForm(path string) Form` — DetectForm returns the document Form inferred from a file's extension.
+
+#### `type KeepDraft`
+KeepDraft asks the host to save or forget an unsaved draft for Path.
+```go
+type KeepDraft struct {
+	Path	string
+	Text	string
+	Of	string
+	Forget	bool
+}
+```
+
+#### `type Key`
+Key is one terminal key press forwarded to or passed back from the editor.
+```go
+type Key struct {
+	Name	string
+	Rune	rune
+}
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default editor key binding.
+```go
+type KeyBinding struct {
+	Key		string
+	Mode		string
+	When		string
+	Command		string
+	EndsCount	bool
+}
+```
+- `func DefaultKeys() []KeyBinding` — DefaultKeys returns the standard key bindings for all editor views and insert mode.
+
+#### `type Mode`
+Mode notifies the host whether text insert mode is active.
+```go
+type Mode struct {
+	Insert bool
+}
+```
+
+#### `type Options`
+Options configures a new Editor.
+```go
+type Options struct {
+	Settings	Settings
+	EmptyLines	[]string
+	Preview		PreviewFunc
+}
+```
+
+#### `type Pass`
+Pass returns keys the Vim text editor did not consume so the host can resolve them.
+```go
+type Pass struct {
+	Keys []Key
+}
+```
+
+#### `type Pick`
+Pick requests a choice picker dialog whose chosen ID should be returned via Command(Arg, 0, id).
+```go
+type Pick struct {
+	Title	string
+	Hint	string
+	Arg	string
+	Choices	[]Choice
+}
+```
+
+#### `type PreviewFunc`
+PreviewFunc lays out Markdown text for width columns in preview view. When nil, Editor uses reader.DefaultLayout.
+```go
+type PreviewFunc func(text string, width int, pal screen.Palette) reader.Content
+```
+
+#### `type Prompt`
+Prompt requests a text-entry dialog whose submitted text should be returned via Command(Arg, 0, answer).
+```go
+type Prompt struct {
+	Title	string
+	Body	string
+	Hint	string
+	Initial	string
+	Arg	string
+}
+```
+
+#### `type ReadFile`
+ReadFile asks the host to reload Path from disk and deliver it via OpenFile.
+```go
+type ReadFile struct {
+	Path string
+}
+```
+
+#### `type Settings`
+Settings configures behavioral preferences for an Editor.
+```go
+type Settings struct {
+	VimKeys		bool
+	Wrap		bool
+	LineNumbers	bool
+	StructureFirst	bool
+	ScrollPastEnd	bool
+}
+```
+- `func DefaultSettings() Settings` — DefaultSettings returns Settings with wrapping, line numbers, and structure-first enabled.
+
+#### `type Status`
+Status displays a status or error message.
+```go
+type Status struct {
+	Text	string
+	IsErr	bool
+}
+```
+
+#### `type View`
+View identifies one lens onto an open file.
+```go
+type View string
+```
+
+#### `type WriteFile`
+WriteFile asks the host to persist Text to Path, checking Stamp Of unless Force is true.
+```go
+type WriteFile struct {
+	Path	string
+	Text	string
+	Of	string
+	Force	bool
+}
+```
+
+
 ## `ofam.dev/o-tui/fb` (`package fb`)
 
 Package fb puts grids of cells on the screen of internal/render, which writes only what changed. It is the one part of the engine that knows that screen.
@@ -284,6 +686,110 @@ type Framebuffer interface {
 ```
 - `func New(size value.Size) Framebuffer` — New is a framebuffer with a screen of its own.
 - `func On(screen *screen.Screen) Framebuffer` — On draws on a screen that somebody else began and will flush.
+
+
+## `ofam.dev/o-tui/grid` (`package grid`)
+
+Package grid provides reusable terminal table/grid layout and cell painting: content-aware column sizing, horizontal viewport windowing, focus scopes (cell/row/column), tree/out...
+
+### Constants
+```go
+const (
+	MinWidth	= 8	// minimum column width in terminal cells
+	EvenWidth	= 10	// minimum even-split width from which columns share width equally
+	PlainWidth	= 18	// default plain column width
+	Step		= 8	// width delta for widen/narrow commands
+)
+const (
+	Cell	= "cell"
+	Row	= "row"
+	Column	= "column"
+)
+const Gutter = 1 + screen.StarGutterWidth
+```
+
+### Functions
+- `func Clamp(v, lo, hi int) int` — Clamp bounds v to [lo, hi].
+- `func NextScope(scope string) string` — NextScope cycles Cell -> Row -> Column -> Cell.
+- `func Offset(widths []int, body, col, offset int) int` — Offset returns the first visible column index so that col stays in view without leaving unused trailing space on the right when earlier columns can fill it.
+- `func OneLine(text string) string` — OneLine collapses line breaks into visible " ↵ " markers and tabs into spaces for single-row cell display.
+- `func ScopeLabel(scope string) string` — ScopeLabel returns the compact badge text for scope ("CELL", "ROW", "COL").
+- `func Wrap(text string, w, lines int) []string` — Wrap breaks text into at most lines rows of w terminal cells, truncating with "…" if clipped.
+
+### Types
+#### `type Fit`
+Fit describes column width preferences and content measurements for Widths.
+```go
+type Fit struct {
+	Body		int
+	Even		bool
+	AutoExpand	bool
+	FocusCol	int
+	HasFocus	bool
+	Plain		func(col int) int
+	Chosen		func(col int) int
+	Wide		func(col int) bool
+	Content		func(col int) int
+}
+```
+- `func (f Fit) Widths(n int) []int` — Widths computes the cell width of n columns, each including one trailing spacing cell.
+
+#### `type Head`
+Head describes one rendered column header cell.
+```go
+type Head struct {
+	Text	string
+	FG	vt.Color
+}
+```
+
+#### `type Line`
+Line identifies one row passed to Look.Line.
+```go
+type Line struct {
+	Index	int
+	ID	string
+	Starred	bool
+}
+```
+
+#### `type Look`
+Look configures the geometry, visible columns, focus target, and scope for painting a grid.
+```go
+type Look struct {
+	X, W	int
+	View	View
+	Row	int
+	Col	int
+	Scope	string
+	Focused	bool
+}
+```
+- `func (l Look) Header(scr *screen.Screen, pal screen.Palette, y int, head func(col int) Head)` — Header paints the column header row at y on scr using pal.
+- `func (l Look) Line(scr *screen.Screen, pal screen.Palette, y int, row Line, value func(col int) Value)` — Line paints one grid row at y on scr using pal and registers row and cell hit zones.
+
+#### `type Value`
+Value describes the content and optional tree/outline prefix markers of one grid cell.
+```go
+type Value struct {
+	Text		string
+	FG		vt.Color
+	Attrs		vt.Attr
+	Column		string
+	Before, Mark	string
+	MarkFG		vt.Color
+}
+```
+
+#### `type View`
+View describes the horizontally visible columns and their allocated widths.
+```go
+type View struct {
+	Cols, Widths	[]int
+	Left, Right	bool
+}
+```
+- `func Visible(widths []int, body, start int) View` — Visible computes the horizontal slice of columns starting at start that fit in body cells. A partially visible trailing column is included when at least MinWidth cells remain.
 
 
 ## `ofam.dev/o-tui/host` (`package host`)
@@ -359,10 +865,11 @@ type Command struct {
 ```
 
 #### `type Cursor`
-Cursor describes the host's list cursor and visible viewport bounds.
+Cursor describes the host's list or grid cursor and visible viewport bounds.
 ```go
 type Cursor struct {
 	At, Size, Chrome, RowHeight	int
+	Columns				int
 	ViewTop, ViewBottom		int
 	HasViewport			bool
 	InHistory			bool
@@ -1970,7 +2477,9 @@ const OpModeChanged = "mode-changed"
 ```
 
 ### Functions
+- `func DrawDisplay(sc *screen.Screen, x, y, w int, d value.Display, st DisplayStyle)` — DrawDisplay paints a value.Display inside w cells starting at (x, y): when inline choices fit, every choice is rendered with the current value filled in, the default marked with...
 - `func DrawHighlighted( sc *screen.Screen, x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr, spans []Span, pal screen.Palette, highlight bool, ) int` — DrawHighlighted draws text truncated to maxWidth cells while highlighting any rune positions covered by spans using a non-Focus semantic style.
+- `func FitsDisplay(d value.Display, w int) bool` — FitsDisplay reports whether all inline choices of d fit inside w terminal cells.
 - `func Found[T any](items []T, match func(T) bool) []int` — Found returns the slice indices of items for which match returns true.
 - `func HighlightStyle(fg, bg vt.Color, attrs vt.Attr, pal screen.Palette) (vt.Color, vt.Color, vt.Attr)` — HighlightStyle returns a high-contrast semantic highlight style (fg, bg, attrs) that NEVER collides with the exclusive pal.Focus accent color.
 - `func MarkArea(sc *screen.Screen, area screen.Rect, without []screen.Rect, spans func(string) []Span, pal screen.Palette)` — MarkArea highlights spans found in each already-drawn line of area, skipping any excluded rectangles in without (such as embedded terminals).
@@ -1994,6 +2503,18 @@ type Box struct {
 - `func (b *Box) Return(text string)` — Return restores kept text into the box with the caret at the end.
 - `func (b *Box) State() State` — State returns the current text and caret snapshot for rendering.
 - `func (b *Box) Text() string` — Text returns the current search query.
+
+#### `type DisplayStyle`
+DisplayStyle configures DrawDisplay.
+```go
+type DisplayStyle struct {
+	BG	vt.Color
+	Palette	screen.Palette
+	Marked	int
+	Find	func(text string) []Span
+	Found	bool
+}
+```
 
 #### `type Input`
 Input represents one editing event delivered to Box.Do.
@@ -2052,6 +2573,142 @@ type State struct {
 ```
 
 
+## `ofam.dev/o-tui/themepick` (`package themepick`)
+
+Package themepick provides a 2-pane visual color theme selector with selectable themes and 4-color swatch dots on the left and a live token table plus miniature UI preview card ...
+
+### Types
+#### `type Cancelled`
+Cancelled is emitted when the user cancels the theme picker.
+```go
+type Cancelled struct {
+}
+```
+
+#### `type DrawFilterBarFunc`
+DrawFilterBarFunc paints a custom filter bar row inside [x, x+w) at y.
+```go
+type DrawFilterBarFunc func(scr *screen.Screen, x, y, w int, editing bool, buf *textedit.Buffer, matched, total int, pal screen.Palette)
+```
+
+#### `type DrawOptions`
+DrawOptions configures one frame of Picker.Draw.
+```go
+type DrawOptions struct {
+	Live		bool
+	Filter		FilterFunc
+	DrawFilterBar	DrawFilterBarFunc
+	Sample		PreviewSample
+}
+```
+
+#### `type Event`
+Event is a sealed outcome returned by Picker.Command or Picker.Click.
+```go
+type Event interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type FilterFunc`
+FilterFunc reports whether theme matches query.
+```go
+type FilterFunc func(query string, theme Theme) bool
+```
+
+#### `type KeyBinding`
+KeyBinding describes one default key binding for the theme picker.
+```go
+type KeyBinding struct {
+	Key	string
+	Mode	string
+	Command	string
+}
+```
+- `func DefaultKeys() []KeyBinding` — DefaultKeys returns the standard theme picker key bindings.
+
+#### `type Options`
+Options configures a new theme Picker.
+```go
+type Options struct {
+	Title		string
+	Themes		[]Theme
+	Current		string
+	AllowEmpty	bool
+	EmptyLabel	string
+	Insert		bool
+}
+```
+
+#### `type Picked`
+Picked is emitted when the user confirms a theme ID (empty string when AllowEmpty entry is picked).
+```go
+type Picked struct {
+	ID string
+}
+```
+
+#### `type Picker`
+Picker holds the strictly encapsulated state of a 2-pane visual theme picker.
+```go
+type Picker struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(opts Options) *Picker` — New creates a theme Picker configured by opts.
+- `func (p *Picker) Caret() int` — Caret returns the filter buffer caret offset in runes.
+- `func (p *Picker) Click(kind, id string, double bool) Event` — Click handles a mouse click on a theme row hit zone, confirming on double-click.
+- `func (p *Picker) Command(name string) Event` — Command executes a named picker command ("normal", "insert", "up", "down", "first", "last", "confirm", "close").
+- `func (p *Picker) Count() int` — Count returns the number of entries matching the current filter.
+- `func (p *Picker) Current() string` — Current returns the currently active theme ID.
+- `func (p *Picker) Cursor() host.Cursor` — Cursor describes the theme list cursor and visible viewport bounds.
+- `func (p *Picker) Draw(scr *screen.Screen, area screen.Rect, pal screen.Palette, opts DrawOptions)` — Draw paints the theme picker into area on scr using pal without mutating Picker state.
+- `func (p *Picker) Edit(op string) bool` — Edit applies a readline editing op (or cycles list selection on previous/next while filtering).
+- `func (p *Picker) EditText() string` — EditText returns the current filter input text.
+- `func (p *Picker) Editing() bool` — Editing reports whether the filter box is in insert mode.
+- `func (p *Picker) Filtered() []Theme` — Filtered returns the themes matching the active filter.
+- `func (p *Picker) Query() string` — Query returns the current filter query string.
+- `func (p *Picker) ReplaceBeforeCaret(back int, text string)` — ReplaceBeforeCaret atomically replaces back runes before the filter caret with text.
+- `func (p *Picker) Select(index int)` — Select moves the cursor to row index.
+- `func (p *Picker) Selected() (Theme, bool)` — Selected returns the currently focused theme, if any.
+- `func (p *Picker) SetFilter(fn FilterFunc)` — SetFilter installs a custom theme filter (nil restores the built-in fuzzy filter).
+- `func (p *Picker) SetThemes(themes []Theme)` — SetThemes replaces the available theme list, sorting alphabetically by Title then ID, and selects Current if present.
+- `func (p *Picker) Settle(w, h, scrolloff int, scrollPastEnd bool)` — Settle updates viewport dimensions, scrolloff, and scroll-past-end behavior.
+- `func (p *Picker) TextLen() int` — TextLen returns the filter buffer length in runes.
+- `func (p *Picker) Title() string` — Title returns the picker's title.
+- `func (p *Picker) Total() int` — Total returns the total number of theme entries (including the optional empty entry).
+- `func (p *Picker) Type(r rune) bool` — Type delivers a typed rune to the filter buffer when editing.
+- `func (p *Picker) Wheel(delta int)` — Wheel scrolls the theme list by delta rows.
+
+#### `type PreviewSample`
+PreviewSample customizes the domain-free sample text shown inside the miniature UI preview card. Empty fields fall back to built-in generic labels.
+```go
+type PreviewSample struct {
+	Tab1		string
+	Tab2		string
+	Item1		string
+	Item2		string
+	AccentLabel	string
+	IncomingLabel	string
+	WarnLabel	string
+	Footer		string
+}
+```
+
+#### `type Theme`
+Theme describes one selectable theme entry in the picker.
+```go
+type Theme struct {
+	ID	string
+	Title	string
+	Tokens	map[string]string
+	Palette	screen.Palette
+}
+```
+- `func (t Theme) ResolvedPalette() screen.Palette` — ResolvedPalette returns t.Palette if set, or derives one from t.Tokens over screen.DefaultPalette().
+- `func (t Theme) Token(prop string) string` — Token returns the trimmed raw token value for prop from t.Tokens, or "".
+
+
 ## `ofam.dev/o-tui/value` (`package value`)
 
 Package value holds the closed types that the parts of the TUI engine hand to each other.
@@ -2066,6 +2723,7 @@ const (
 	Reverse
 	Strike
 )
+const DefaultSign = "°"
 ```
 
 ### Functions
@@ -2131,6 +2789,30 @@ type CursorSpec struct {
 	X, Y	int
 	Shape	string
 }
+```
+
+#### `type Display`
+Display is an immutable, domain-free description of a property value for UI rendering: what it is currently set to, what its default is, and what other choices exist.
+```go
+type Display struct {
+	Kind		DisplayKind
+	Now		string
+	Default		string
+	HasDefault	bool
+	Choices		[]string
+	Picked		[]string
+	Word		string
+}
+```
+- `func (d Display) ChoiceText(i int) string` — ChoiceText returns the rendered label for Choices[i], appending DefaultSign when Choices[i] is the default value.
+- `func (d Display) ChoicesWidth(widthOf func(string) int) int` — ChoicesWidth returns the total cell width of all inline choices (each padded by 2 cells), measured with widthOf (or len([]rune) when widthOf is nil).
+- `func (d Display) Fits(maxW int, widthOf func(string) int) bool` — Fits reports whether d is a DisplayChoice whose choices all fit within maxW cells.
+- `func (d Display) Summary() (now, rest string)` — Summary formats d as a compact (now, rest) pair when choices are not rendered inline: the current value on the left and a brief descriptor of what goes there on the right.
+
+#### `type DisplayKind`
+DisplayKind classifies how a property value is presented to a user.
+```go
+type DisplayKind uint8
 ```
 
 #### `type Effect`
