@@ -2,6 +2,94 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-tui/actionbar` (`package actionbar`)
+
+Package actionbar renders mouse-friendly contextual action bars with two interactive presentations — expanded clickable buttons (ModeButtons) and compact hoverable action dots...
+
+### Constants
+```go
+const (
+	HitKindAction		= "actionbar_action"
+	HitKindMenu		= "actionbar_menu"
+	HitKindModeToggle	= "actionbar_mode"
+	HitKindContext		= "actionbar_context"
+)
+```
+
+### Functions
+- `func ContextMeterTone(pct, warnPct, critPct int) string` — ContextMeterTone picks emerald / amber / rose for pct using caller thresholds.
+- `func Draw(s *screen.Screen, area screen.Rect, mode Mode, items []Item, hoveredID string, hover HoverInfo, meter *ContextMeter, st Style, pal screen.Palette) int` — Draw paints the mouse action bar inside area (1-row horizontal strip), returning the ending X column.
+- `func DrawContextMeter(s *screen.Screen, x, y, maxX int, m ContextMeter, bg vt.Color, pal screen.Palette) int` — DrawContextMeter paints a color-coded, clickable, hoverable agent context-usage gauge pill.
+- `func MeasureContextMeter(m ContextMeter) int` — MeasureContextMeter returns the terminal cell width of m when rendered via DrawContextMeter.
+
+### Types
+#### `type ContextMeter`
+ContextMeter configures an optional right-aligned context-window fill gauge pill.
+```go
+type ContextMeter struct {
+	Label		string
+	UsedText	string
+	Percent		int
+	WarnPct		int
+	CritPct		int
+	BarWidth	int
+	Hovered		bool
+	Hit		screen.HitZone
+}
+```
+
+#### `type HoverInfo`
+HoverInfo describes what the pointer is currently hovering over for the designated readout area.
+```go
+type HoverInfo struct {
+	Glyph		string
+	Label		string
+	Description	string
+	Key		string
+	Tone		string
+}
+```
+
+#### `type Item`
+Item describes one contextual action rendered as either a button or a compact hoverable dot.
+```go
+type Item struct {
+	ID		string
+	Label		string
+	Description	string
+	Key		string
+	Glyph		string
+	Tone		string
+	Hit		screen.HitZone
+}
+```
+
+#### `type Mode`
+Mode selects how the mouse action bar presents contextual actions.
+```go
+type Mode string
+```
+- `func ParseMode(raw string) Mode` — ParseMode normalizes a setting string into ModeOff, ModeButtons, or ModeDots.
+
+#### `type Style`
+Style configures the actionbar presentation without hardcoded policy constants.
+```go
+type Style struct {
+	Scope			string
+	RowBG			vt.Color
+	MenuLabel		string
+	MenuHit			screen.HitZone
+	MenuHovered		bool
+	ModeToggleLabel		string
+	ModeToggleHit		screen.HitZone
+	ModeToggleHovered	bool
+	IdleHoverPrompt		string
+	MaxDots			int
+	MaxButtons		int
+}
+```
+
+
 ## `ofam.dev/o-tui/codeform` (`package codeform`)
 
 Package codeform implements configurable, prefix-free, order-independent coded forms, weighted unambiguous form-name matching, and a reusable multi-column keycap card-grid widget.
