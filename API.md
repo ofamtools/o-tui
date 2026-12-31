@@ -1342,7 +1342,7 @@ Package keymap implements data-driven modal key resolution (major modes, stackab
 ### Functions
 - `func CanMeet(a, b Binding) bool` — CanMeet reports whether some state of the app makes both bindings apply. For each pair of `||` branches it builds the state that both ask for and lets EvalWhen judge it.
 - `func CompactKey(key string) string` — CompactKey formats a key sequence for tight pills (`ctrl+m` -> `^m`, `ctrl+a d` -> `^a d`). Non-letter ctrl keys (such as `ctrl+right`) and other modifiers are preserved verbatim.
-- `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts. Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, and `hasProp:<name>`.
+- `func EvalWhen(expr string, f Facts) bool` — EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts.
 - `func EvalWhenSource(expr string, f FactSource) bool` — EvalWhenSource evaluates a `when` guard expression against any FactSource.
 - `func IsPageMinorMode(mode string) bool` — IsPageMinorMode reports whether mode is a per-page or sub-page minor mode (`minor.page.<pageId>` or `minor.page.<pageId>.<region>`), distinct from the `minor.page` noun minor mo...
 - `func IsPageScopedWhen(expr string) bool` — IsPageScopedWhen reports whether a When expression constrains the active page or tab.
@@ -1386,16 +1386,18 @@ type FactSource interface {
 Facts holds read-only UI context evaluated by Binding `when` predicates.
 ```go
 type Facts struct {
-	MajorMode	string			`json:"majorMode,omitempty"`
-	MinorModes	[]string		`json:"minorModes,omitempty"`
-	Page		string			`json:"page,omitempty"`
-	FocusedProps	[]string		`json:"focusedProps,omitempty"`
-	Flags		map[string]bool		`json:"flags,omitempty"`
-	Strings		map[string]string	`json:"strings,omitempty"`
+	MajorMode		string			`json:"majorMode,omitempty"`
+	MinorModes		[]string		`json:"minorModes,omitempty"`
+	Page			string			`json:"page,omitempty"`
+	FocusedProps		[]string		`json:"focusedProps,omitempty"`
+	FocusedPropTypes	[]string		`json:"focusedPropTypes,omitempty"`
+	Flags			map[string]bool		`json:"flags,omitempty"`
+	Strings			map[string]string	`json:"strings,omitempty"`
 }
 ```
 - `func (f Facts) FactFlag(name string) bool`
 - `func (f Facts) FactHasProp(name string) bool`
+- `func (f Facts) FactHasPropType(propType string) bool`
 - `func (f Facts) FactIsZero() bool`
 - `func (f Facts) FactMajorMode() string`
 - `func (f Facts) FactMinorModes() []string`
@@ -1496,6 +1498,14 @@ type PrefixOcclusion struct {
 }
 ```
 
+#### `type PropTypeFactSource`
+PropTypeFactSource is an optional extension of FactSource for evaluating `hasPropType:<type>` predicates without breaking existing FactSource implementations.
+```go
+type PropTypeFactSource interface {
+	FactHasPropType(propType string) bool
+}
+```
+
 #### `type Resolver`
 Resolver evaluates Vim major modes, stackable minor modes, and multi-key chords. Strictly encapsulated: zero exported fields.
 ```go
@@ -1516,6 +1526,8 @@ type Resolver struct {
 - `func (r *Resolver) KeyForSource(action, mode string, f FactSource) string` — KeyForSource returns the live configured key for action in mode against any FactSource.
 - `func (r *Resolver) Match(k okey.Key, f Facts) MatchResult` — Match feeds one terminal key into the chord state machine under f.
 - `func (r *Resolver) Pending() string` — Pending returns the active multi-key chord prefix, or empty when idle.
+- `func (r *Resolver) PendingBindings(prefix string, f Facts) []Binding` — PendingBindings returns the deduplicated, precedence-sorted list of active multi-key bindings continuing prefix (or r.Pending() when prefix is empty).
+- `func (r *Resolver) PendingBindingsSource(prefix string, f FactSource) []Binding` — PendingBindingsSource returns the deduplicated, precedence-sorted list of active multi-key bindings continuing prefix (or r.Pending() when prefix is empty).
 - `func (r *Resolver) Reload(defaults []Binding, overrides []Override)` — Reload replaces the Resolver's binding table atomically while preserving any in-progress multi-key chord prefix across background refreshes.
 - `func (r *Resolver) Reset()` — Reset clears any in-progress multi-key chord prefix.
 - `func (r *Resolver) ResetPending()` — ResetPending clears any in-progress multi-key chord prefix.

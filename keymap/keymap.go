@@ -46,14 +46,21 @@ type FactSource interface {
 	FactIsZero() bool
 }
 
+// PropTypeFactSource is an optional extension of FactSource for evaluating
+// `hasPropType:<type>` predicates without breaking existing FactSource implementations.
+type PropTypeFactSource interface {
+	FactHasPropType(propType string) bool
+}
+
 // Facts holds read-only UI context evaluated by Binding `when` predicates.
 type Facts struct {
-	MajorMode    string            `json:"majorMode,omitempty"`
-	MinorModes   []string          `json:"minorModes,omitempty"`
-	Page         string            `json:"page,omitempty"`
-	FocusedProps []string          `json:"focusedProps,omitempty"`
-	Flags        map[string]bool   `json:"flags,omitempty"`
-	Strings      map[string]string `json:"strings,omitempty"`
+	MajorMode        string            `json:"majorMode,omitempty"`
+	MinorModes       []string          `json:"minorModes,omitempty"`
+	Page             string            `json:"page,omitempty"`
+	FocusedProps     []string          `json:"focusedProps,omitempty"`
+	FocusedPropTypes []string          `json:"focusedPropTypes,omitempty"`
+	Flags            map[string]bool   `json:"flags,omitempty"`
+	Strings          map[string]string `json:"strings,omitempty"`
 }
 
 // Flag returns a boolean fact by name.
@@ -91,8 +98,11 @@ func (f Facts) FactString(name string) string { return f.String(name) }
 func (f Facts) FactHasProp(name string) bool {
 	return slices.Contains(f.FocusedProps, name) || (f.Flags != nil && f.Flags["hasProp:"+name])
 }
+func (f Facts) FactHasPropType(propType string) bool {
+	return slices.Contains(f.FocusedPropTypes, propType) || (f.Flags != nil && f.Flags["hasPropType:"+propType])
+}
 func (f Facts) FactIsZero() bool {
-	return f.MajorMode == "" && len(f.MinorModes) == 0 && f.Page == "" && len(f.FocusedProps) == 0 && len(f.Flags) == 0 && len(f.Strings) == 0
+	return f.MajorMode == "" && len(f.MinorModes) == 0 && f.Page == "" && len(f.FocusedProps) == 0 && len(f.FocusedPropTypes) == 0 && len(f.Flags) == 0 && len(f.Strings) == 0
 }
 
 type modeOverrideFacts struct {
@@ -106,10 +116,16 @@ func (m modeOverrideFacts) FactPage() string              { return m.inner.FactP
 func (m modeOverrideFacts) FactFlag(name string) bool     { return m.inner.FactFlag(name) }
 func (m modeOverrideFacts) FactString(name string) string { return m.inner.FactString(name) }
 func (m modeOverrideFacts) FactHasProp(name string) bool  { return m.inner.FactHasProp(name) }
-func (m modeOverrideFacts) FactIsZero() bool              { return false }
+func (m modeOverrideFacts) FactHasPropType(propType string) bool {
+	if pt, ok := m.inner.(PropTypeFactSource); ok {
+		return pt.FactHasPropType(propType)
+	}
+	return false
+}
+func (m modeOverrideFacts) FactIsZero() bool { return false }
 
 // EvalWhen evaluates a boolean expression of `||` / `&&` clauses against Facts.
-// Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, and `hasProp:<name>`.
+// Supports `flag`, `!flag`, `key==val`, `key!=val`, `minor:<name>`, `hasProp:<name>`, and `hasPropType:<type>`.
 func EvalWhen(expr string, f Facts) bool { return EvalWhenSource(expr, f) }
 
 // EvalWhenSource evaluates a `when` guard expression against any FactSource.
@@ -169,6 +185,12 @@ func evalBool(name string, f FactSource) bool {
 	}
 	if prop, ok := strings.CutPrefix(name, "hasProp:"); ok {
 		return f.FactHasProp(prop)
+	}
+	if propType, ok := strings.CutPrefix(name, "hasPropType:"); ok {
+		if pt, ok := f.(PropTypeFactSource); ok {
+			return pt.FactHasPropType(propType)
+		}
+		return false
 	}
 	return f.FactFlag(name)
 }
@@ -330,6 +352,36 @@ func (r *Resolver) ActiveBindingsSource(f FactSource) []Binding {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.activeLocked(f)
+}
+
+// PendingBindings returns the deduplicated, precedence-sorted list of active
+// multi-key bindings continuing prefix (or r.Pending() when prefix is empty).
+func (r *Resolver) PendingBindings(prefix string, f Facts) []Binding {
+	return r.PendingBindingsSource(prefix, f)
+}
+
+// PendingBindingsSource returns the deduplicated, precedence-sorted list of active
+// multi-key bindings continuing prefix (or r.Pending() when prefix is empty).
+// Returns nil when both prefix and r.Pending() are empty.
+func (r *Resolver) PendingBindingsSource(prefix string, f FactSource) []Binding {
+	prefix = normalizeSeq(prefix)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if prefix == "" {
+		prefix = strings.Join(r.pending, " ")
+		if prefix == "" {
+			return nil
+		}
+	}
+	wantPrefix := prefix + " "
+	active := r.activeLocked(f)
+	var out []Binding
+	for _, b := range active {
+		if strings.HasPrefix(b.Key, wantPrefix) {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 func (r *Resolver) activeLocked(f FactSource) []Binding {

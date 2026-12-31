@@ -126,6 +126,10 @@ func factsFor(clauses string, modes ...string) Facts {
 			f.FocusedProps = append(f.FocusedProps, prop)
 			continue
 		}
+		if propType, isPropType := strings.CutPrefix(name, "hasPropType:"); isPropType {
+			f.FocusedPropTypes = append(f.FocusedPropTypes, propType)
+			continue
+		}
 		switch {
 		case knownString(name) && equals:
 			if (name != "focusedKind" || f.Strings["focusedKind"] == "") && (name != "page" || f.Page == "") {
