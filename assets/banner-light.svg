@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 180" width="800" height="180" role="img" aria-label="o-tui">
+  <title>o-tui — Declarative terminal UI engine, framebuffer and reusable widgets for Go</title>
+  <!-- Background card -->
+  <rect x="1" y="1" width="798" height="178" rx="20" fill="#fdf7ed" stroke="#e6d5bc" stroke-width="1.5"/>
+  <!-- Right-side minimal decorative geometry -->
+  <line x1="744" y1="42" x2="744" y2="138" stroke="#e6d5bc" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="762" cy="64" r="3.5" fill="#e08a2c"/>
+  <circle cx="762" cy="90" r="3.5" fill="#e08a2c" opacity="0.55"/>
+  <circle cx="762" cy="116" r="3.5" fill="#b89778" opacity="0.45"/>
+
+  <!-- Emblem: layered 3x3 rounded cell grid with one glowing amber focused cell -->
+  <g transform="translate(36, 38)">
+    <rect width="104" height="104" rx="22" fill="#2a1a12" stroke="#4a3530" stroke-width="1.5"/>
+    <rect x="7" y="7" width="90" height="90" rx="16" fill="none" stroke="#4a3530" stroke-width="1"/>
+    <!-- Ambient glow behind focused center cell -->
+    <circle cx="52" cy="52" r="34" fill="#ffb43a" opacity="0.24"/>
+    <!-- Row 0 -->
+    <rect x="14" y="14" width="22" height="22" rx="5" fill="#3a261d" stroke="#593d30" stroke-width="1"/>
+    <rect x="41" y="14" width="22" height="22" rx="5" fill="#462e22" stroke="#6e4e3a" stroke-width="1"/>
+    <rect x="68" y="14" width="22" height="22" rx="5" fill="#3a261d" stroke="#593d30" stroke-width="1"/>
+    <!-- Row 1 -->
+    <rect x="14" y="41" width="22" height="22" rx="5" fill="#462e22" stroke="#6e4e3a" stroke-width="1"/>
+    <!-- Focused glowing amber cell -->
+    <rect x="38" y="38" width="28" height="28" rx="7" fill="#ffb43a" opacity="0.28"/>
+    <rect x="41" y="41" width="22" height="22" rx="5" fill="#ffb43a" stroke="#ffe3a0" stroke-width="1.5"/>
+    <rect x="47" y="47" width="10" height="10" rx="2.5" fill="#fff1d6" opacity="0.85"/>
+    <rect x="68" y="41" width="22" height="22" rx="5" fill="#462e22" stroke="#6e4e3a" stroke-width="1"/>
+    <!-- Row 2 -->
+    <rect x="14" y="68" width="22" height="22" rx="5" fill="#3a261d" stroke="#593d30" stroke-width="1"/>
+    <rect x="41" y="68" width="22" height="22" rx="5" fill="#462e22" stroke="#6e4e3a" stroke-width="1"/>
+    <rect x="68" y="68" width="22" height="22" rx="5" fill="#3a261d" stroke="#593d30" stroke-width="1"/>
+    <!-- Subtle cell content bars -->
+    <rect x="19" y="23" width="12" height="3" rx="1.5" fill="#7a5a44"/>
+    <rect x="73" y="77" width="12" height="3" rx="1.5" fill="#7a5a44"/>
+  </g>
+
+  <!-- Typography -->
+  <text x="168" y="64" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="600" letter-spacing="1.2" fill="#b86412">ofam.dev/o-tui</text>
+  <text x="168" y="110" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.8" fill="#241a12">o-tui</text>
+  <text x="168" y="140" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" fill="#6b513e">Declarative terminal UI engine, framebuffer &amp; reusable widgets for Go</text>
+</svg>
