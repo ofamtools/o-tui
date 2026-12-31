@@ -26,7 +26,7 @@ go get ofam.dev/o-tui@latest
 
 ## Package Map
 
-`o-tui` ships **23** focused Go packages:
+`o-tui` ships **24** focused Go packages:
 
 | Package | Responsibility |
 | --- | --- |
@@ -46,7 +46,8 @@ go get ofam.dev/o-tui@latest
 | `ofam.dev/o-tui/pill` | Pill and chip renderer (badge, inline, compact, block, button), windowed strips, wrapped grids, hit zones, and zero-width inline markers |
 | `ofam.dev/o-tui/notice` | Reusable 1-row semantic flash banners (`rose`, `amber`, `cyan`, `emerald`) |
 | `ofam.dev/o-tui/confirm` | Confirmation dialog with safe Cancel default, settle timer, unread scroll gate, and explicit choice enforcement |
-| `ofam.dev/o-tui/searchbox` | Interactive filter buffer, fuzzy/substring/exact/regex matchers, non-Focus semantic match highlighting, and inline choice rendering |
+| `ofam.dev/o-tui/formnav` | Reusable form focus-ring navigator (fields + dynamic action buttons) and save-intent policy (`:w`, `:w!`, primary click guard, dynamic Save as New) |
+| `ofam.dev/o-tui/searchbox` | Interactive filter buffer, fuzzy/substring/exact/regex matchers, non-Focus semantic match highlighting, centered 3-row rounded search bar, and inline choice rendering |
 | `ofam.dev/o-tui/composer` | Multi-line prompt editor with prompt history, keyed drafts, generic metadata slots, expand/collapse modes, and inline file pills |
 | `ofam.dev/o-tui/input` | Text-entry prompt dialog with scrollable context and wrapped Vim/Readline editor |
 | `ofam.dev/o-tui/reader` | Scrollable framed Markdown and plain-text viewer with plain/formatted toggling and pluggable layout hooks |

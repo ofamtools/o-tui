@@ -688,6 +688,82 @@ type Framebuffer interface {
 - `func On(screen *screen.Screen) Framebuffer` — On draws on a screen that somebody else began and will flush.
 
 
+## `ofam.dev/o-tui/formnav` (`package formnav`)
+
+Package formnav provides a domain-agnostic form focus-ring navigator and save-intent policy engine shared across create, edit, and inline modal forms.
+
+### Constants
+```go
+const (
+	ActionCreate	= "create"
+	ActionUpdate	= "update"
+	ActionSaveAsNew	= "save_as_new"
+	ActionCancel	= "cancel"
+)
+```
+
+### Types
+#### `type Nav`
+Nav manages an ordered focus ring over form fields (0..FieldCount-1) followed by dynamic action button IDs. Strictly encapsulated.
+```go
+type Nav struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(fieldCount int, actions []string) *Nav` — New constructs a Nav starting at stop 0 with fieldCount fields and the given action IDs.
+- `func (n *Nav) Actions() []string` — Actions returns a copy of the current ordered action button IDs.
+- `func (n *Nav) AtAction() (string, bool)` — AtAction returns the focused action button ID and true when focus is on an action button.
+- `func (n *Nav) AtField() (int, bool)` — AtField returns the focused field index and true when focus is on a form field.
+- `func (n *Nav) FieldCount() int` — FieldCount returns the current number of form field stops.
+- `func (n *Nav) FocusAction(id string) bool` — FocusAction moves focus to the action button with the given ID and reports whether it was found.
+- `func (n *Nav) FocusField(i int) bool` — FocusField moves focus to field index i when 0 <= i < FieldCount and reports success.
+- `func (n *Nav) FocusFirst()` — FocusFirst resets focus to stop 0 (the first form field when fields exist).
+- `func (n *Nav) Index() int` — Index returns the current 0-based stop index across fields and actions.
+- `func (n *Nav) Next() bool` — Next advances focus to the next stop, wrapping from the last action back to field 0. It reports whether focus moved to a different stop.
+- `func (n *Nav) Prev() bool` — Prev moves focus to the previous stop, wrapping from field 0 back to the last action. It reports whether focus moved to a different stop.
+- `func (n *Nav) Sync(fieldCount int, actions []string)` — Sync updates the form's field count and dynamic action buttons while keeping focus valid.
+- `func (n *Nav) Total() int` — Total returns the total number of focus stops (fields + actions).
+
+#### `type SaveState`
+SaveState captures whether a form is editing an existing record and which parts changed.
+```go
+type SaveState struct {
+	Editing		bool
+	TitleChanged	bool
+	OtherChanged	bool
+}
+```
+- `func (s SaveState) Actions() []string` — Actions returns the ordered action button IDs for the current SaveState.
+- `func (s SaveState) Dirty() bool` — Dirty reports whether any tracked field differs from the original record.
+- `func (s SaveState) PrimaryActionID() string` — PrimaryActionID returns "update" when editing an existing record, or "create" otherwise.
+- `func (s SaveState) PrimaryActionLabel() string` — PrimaryActionLabel returns "Update" when editing an existing record, or "Create" otherwise.
+- `func (s SaveState) ShowSaveAsNew() bool` — ShowSaveAsNew reports whether the secondary "+ Save as New" action should be shown.
+
+#### `type WriteDecision`
+WriteDecision expands a WriteKind into explicit intent predicates for callers.
+```go
+type WriteDecision struct {
+	Kind		WriteKind
+	NeedsConfirm	bool
+	Rejected	bool
+	CreatesNew	bool
+	Overwrites	bool
+}
+```
+- `func DecisionOf(kind WriteKind) WriteDecision` — DecisionOf converts a WriteKind into a structured WriteDecision.
+- `func EvaluatePrimaryClick(state SaveState, guardEnabled bool) WriteDecision` — EvaluatePrimaryClick evaluates activating the primary Create/Update button as a WriteDecision.
+- `func EvaluateWrite(state SaveState, force bool, guardEnabled bool) WriteDecision` — EvaluateWrite evaluates a write command (:w / :w!) and returns a structured WriteDecision.
+
+#### `type WriteKind`
+WriteKind classifies the save action a form should execute.
+```go
+type WriteKind int
+```
+- `func ResolvePrimaryClick(state SaveState, guardEnabled bool) WriteKind` — ResolvePrimaryClick determines the save intent when activating the primary Create/Update button.
+- `func ResolveWrite(state SaveState, force bool, guardEnabled bool) WriteKind` — ResolveWrite determines the save intent for an explicit write command (:w or :w!).
+- `func (k WriteKind) String() string` — String returns a stable identifier for k.
+
+
 ## `ofam.dev/o-tui/grid` (`package grid`)
 
 Package grid provides reusable terminal table/grid layout and cell painting: content-aware column sizing, horizontal viewport windowing, focus scopes (cell/row/column), tree/out...
@@ -2503,6 +2579,52 @@ type Box struct {
 - `func (b *Box) Return(text string)` — Return restores kept text into the box with the caret at the end.
 - `func (b *Box) State() State` — State returns the current text and caret snapshot for rendering.
 - `func (b *Box) Text() string` — Text returns the current search query.
+
+#### `type CenteredLayout`
+CenteredLayout reports the rendered bounding rectangles of DrawCentered.
+```go
+type CenteredLayout struct {
+	Box		screen.Rect
+	Height		int
+	EndY		int
+	ModeRect	screen.Rect
+	ActionRect	screen.Rect
+}
+```
+- `func DrawCentered(scr *screen.Screen, pal screen.Palette, area screen.Rect, opts CenteredOpts) CenteredLayout` — DrawCentered paints a centered 3-row rounded Google-style search bar inside area with optional match count badge, clear × button, filter mode pill, and side action button.
+
+#### `type CenteredOpts`
+CenteredOpts configures DrawCentered for a centered 3-row rounded search bar.
+```go
+type CenteredOpts struct {
+	Query		string
+	Caret		int
+	HasCaret	bool
+	Placeholder	string
+	Icon		string
+	MatchBadge	string
+	MatchTone	string
+	ModePill	string
+	ModeTone	string
+	ActionPill	string
+	ActionTone	string
+	ActionHitKind	string
+	ActionHitID	string
+	Focused		bool
+	Filtered	bool
+	Scope		string
+	SearchHitKind	string
+	SearchHitID	string
+	ClearHitKind	string
+	ClearHitID	string
+	ModeHitKind	string
+	ModeHitID	string
+	WidthPct	int
+	MinWidth	int
+	MaxWidth	int
+	BG		vt.Color
+}
+```
 
 #### `type DisplayStyle`
 DisplayStyle configures DrawDisplay.
