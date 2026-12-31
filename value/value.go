@@ -12,7 +12,10 @@ import (
 )
 
 // Ref names one record.
-type Ref struct{ Kind, ID string }
+type Ref struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
 
 // ValueKind is what a FieldValue holds.
 type ValueKind uint8
@@ -34,6 +37,13 @@ const (
 // Origin says who made a value or a definition: builtin, owner, extension or inherited.
 type Origin string
 
+const (
+	OriginBuiltin   Origin = "builtin"
+	OriginOwner     Origin = "owner"
+	OriginExtension Origin = "extension"
+	OriginInherited Origin = "inherited"
+)
+
 // FieldValue is closed: private state, one constructor for each kind, and typed readers that answer false
 // when the value is of another kind. It is copied a lot, so what few values need is behind a pointer.
 type FieldValue struct {
@@ -54,14 +64,16 @@ type more struct {
 
 // Field is a value with its name.
 type Field struct {
-	Name  string
-	Value FieldValue
+	Name  string     `json:"name"`
+	Value FieldValue `json:"value"`
 }
 
+func AbsentValue() FieldValue       { return FieldValue{kind: Absent} }
 func NullValue() FieldValue         { return FieldValue{kind: Null} }
 func EmptyValue() FieldValue        { return FieldValue{kind: Empty} }
 func BoolOf(v bool) FieldValue      { return FieldValue{kind: Bool, number: uint64(b2i(v))} }
 func IntOf(v int) FieldValue        { return FieldValue{kind: Int, number: uint64(v)} }
+func Int64Of(v int64) FieldValue    { return FieldValue{kind: Int, number: uint64(v)} }
 func FloatOf(v float64) FieldValue  { return FieldValue{kind: Float, number: math.Float64bits(v)} }
 func TextOf(v string) FieldValue    { return FieldValue{kind: Text, text: v} }
 func TimeOf(v time.Time) FieldValue { return FieldValue{kind: Time, more: &more{at: v}} }
@@ -94,6 +106,12 @@ func (v FieldValue) From(origin Origin) FieldValue {
 	v.more = &rest
 	return v
 }
+
+// WithOrigin is an alias for From, returning a copy tagged with origin.
+func (v FieldValue) WithOrigin(origin Origin) FieldValue { return v.From(origin) }
+
+// IsZero reports an Absent value, so `omitzero` struct fields omit it in JSON.
+func (v FieldValue) IsZero() bool { return v.kind == Absent }
 
 func (v FieldValue) fields() []Field {
 	if v.kind == Object && v.more == nil {

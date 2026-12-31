@@ -7,6 +7,20 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+// StatusTable maps domain status names to semantic Palette color tokens.
+// Passed by pointer on Palette so Palette stays comparable and free of global state.
+type StatusTable struct {
+	lookup func(string) (string, bool)
+}
+
+// NewStatusTable builds an immutable StatusTable backed by lookup.
+func NewStatusTable(lookup func(string) (string, bool)) *StatusTable {
+	if lookup == nil {
+		return nil
+	}
+	return &StatusTable{lookup: lookup}
+}
+
 // Palette holds resolved 24-bit TrueColor semantic tokens for the active theme.
 // Immutable value object passed to pure view renderers.
 // Focus and FocusBg are RESERVED EXCLUSIVELY for active keyboard focus — no noun,
@@ -47,6 +61,14 @@ type Palette struct {
 	RunningBg   vt.Color
 	NoProject   vt.Color // Strong orange warning (#FF5C1A) used only for unassigned records
 	Incoming    vt.Color // What the next update brings, and nothing else
+
+	status *StatusTable
+}
+
+// WithStatusTable returns a copy of p using t to resolve domain status tokens first.
+func (p Palette) WithStatusTable(t *StatusTable) Palette {
+	p.status = t
+	return p
 }
 
 // DefaultPalette returns the Obsidian Violet palette with an exclusive, high-contrast Focus color.
@@ -148,6 +170,11 @@ func StatusColor(status string, pal Palette) vt.Color {
 
 // StatusColor resolves a domain status name to its unique semantic Palette color.
 func (p Palette) StatusColor(status string) vt.Color {
+	if p.status != nil && p.status.lookup != nil {
+		if token, ok := p.status.lookup(status); ok {
+			return p.ResolveIndicatorColor(token)
+		}
+	}
 	return p.SemanticColor(status)
 }
 
@@ -223,6 +250,11 @@ func (p Palette) SemanticColor(name string) vt.Color {
 	norm := strings.ToLower(strings.TrimSpace(name))
 	if norm == "" {
 		return p.TextDim
+	}
+	if p.status != nil && p.status.lookup != nil {
+		if token, ok := p.status.lookup(norm); ok {
+			return p.ResolveIndicatorColor(token)
+		}
 	}
 	switch norm {
 	case "fetched":

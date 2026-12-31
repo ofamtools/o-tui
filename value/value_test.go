@@ -30,3 +30,32 @@ func TestValuesSortByWhatTheyAre(t *testing.T) {
 		}
 	}
 }
+
+func TestRefAndEmptyRoundTripJSON(t *testing.T) {
+	raw, err := json.Marshal(RefOf(Ref{Kind: "task", ID: "task-1"}))
+	if err != nil || string(raw) != `{"kind":"task","id":"task-1"}` {
+		t.Fatalf("RefOf marshal = %s, %v", raw, err)
+	}
+	type prop struct {
+		Name    string     `json:"name"`
+		Default FieldValue `json:"default,omitzero"`
+	}
+	for _, tc := range []struct {
+		def  FieldValue
+		want string
+	}{
+		{AbsentValue(), `{"name":"p"}`},
+		{NullValue(), `{"name":"p","default":null}`},
+		{EmptyValue(), `{"name":"p","default":""}`},
+		{ListOf(), `{"name":"p","default":[]}`},
+	} {
+		b, err := json.Marshal(prop{Name: "p", Default: tc.def})
+		if err != nil || string(b) != tc.want {
+			t.Fatalf("marshal %v = %s (%v), want %s", tc.def, b, err, tc.want)
+		}
+		var back prop
+		if err := json.Unmarshal(b, &back); err != nil || back.Default.Kind() != tc.def.Kind() {
+			t.Fatalf("unmarshal %s -> kind %d (%v), want kind %d", b, back.Default.Kind(), err, tc.def.Kind())
+		}
+	}
+}

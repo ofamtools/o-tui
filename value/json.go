@@ -45,10 +45,13 @@ func decode(dec *json.Decoder) (FieldValue, error) {
 	case bool:
 		return BoolOf(tok), nil
 	case string:
+		if tok == "" {
+			return EmptyValue(), nil
+		}
 		return TextOf(tok), nil
 	case json.Number:
 		if n, err := tok.Int64(); err == nil {
-			return IntOf(int(n)), nil
+			return Int64Of(n), nil
 		}
 		n, err := tok.Float64()
 		return FloatOf(n), err
@@ -102,9 +105,9 @@ func (v FieldValue) MarshalJSON() ([]byte, error) {
 	case Text, Empty:
 		return json.Marshal(v.text)
 	case Time:
-		return json.Marshal(v.more.at.Format(time.RFC3339Nano))
+		return json.Marshal(v.more.at.UTC().Format(time.RFC3339Nano))
 	case RefTo:
-		return json.Marshal(v.more.ref.Kind + ":" + v.more.ref.ID)
+		return json.Marshal(v.more.ref)
 	case List:
 		if v.more.list == nil {
 			return []byte("[]"), nil

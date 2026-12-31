@@ -35,6 +35,18 @@ type Screen struct {
 	links         hyperlink.Table
 	linksDisabled bool
 	linkRemap     []uint32
+	onDrawText    func(x, y, w int, text string)
+	onDrawBadge   func(x, y, w int, label string)
+}
+
+// SetOnDrawText registers an optional hook called whenever DrawText writes cells.
+func (s *Screen) SetOnDrawText(fn func(x, y, w int, text string)) {
+	s.onDrawText = fn
+}
+
+// SetOnDrawBadge registers an optional hook called whenever DrawBadge writes cells.
+func (s *Screen) SetOnDrawBadge(fn func(x, y, w int, label string)) {
+	s.onDrawBadge = fn
 }
 
 // NewScreen allocates a double-buffered Screen of dimensions w x h.
@@ -169,6 +181,14 @@ func (s *Screen) FillRect(r Rect, ch rune, fg, bg vt.Color, attrs vt.Attr) {
 
 // DrawText draws a UTF-8 string clipped to maxWidth cells, returning final x position.
 func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int {
+	cx := s.drawTextRaw(x, y, maxWidth, text, fg, bg, attrs)
+	if s.onDrawText != nil && cx > x {
+		s.onDrawText(x, y, cx-x, text)
+	}
+	return cx
+}
+
+func (s *Screen) drawTextRaw(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int {
 	if y < 0 || y >= s.height || maxWidth <= 0 {
 		return x
 	}
@@ -229,7 +249,11 @@ func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold b
 	if bold {
 		attrs = vt.AttrBold
 	}
-	return s.DrawText(x, y, maxX-x, pill, fg, bg, attrs)
+	endX := s.drawTextRaw(x, y, maxX-x, pill, fg, bg, attrs)
+	if s.onDrawBadge != nil && endX > x {
+		s.onDrawBadge(x, y, endX-x, label)
+	}
+	return endX
 }
 
 // DrawBox draws a clean rounded box border around rect r and optionally fills its interior.

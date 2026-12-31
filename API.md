@@ -598,6 +598,7 @@ type Palette struct {
 	RunningBg	vt.Color
 	NoProject	vt.Color
 	Incoming	vt.Color
+	// contains filtered or unexported fields
 }
 ```
 - `func DefaultPalette() Palette` — DefaultPalette returns the Obsidian Violet palette with an exclusive, high-contrast Focus color.
@@ -607,6 +608,7 @@ type Palette struct {
 - `func (p Palette) SemanticColor(name string) vt.Color` — SemanticColor resolves a noun/status color name, or a "#RRGGBB" value, into a color. It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
 - `func (p Palette) SpotColor(status string) (vt.Color, bool)` — SpotColor is the colour of a status drawn as a spot: a square in a lane strip, or the word beside one. It is false for a status that has no colour of its own, such as planned.
 - `func (p Palette) StatusColor(status string) vt.Color` — StatusColor resolves a domain status name to its unique semantic Palette color.
+- `func (p Palette) WithStatusTable(t *StatusTable) Palette` — WithStatusTable returns a copy of p using t to resolve domain status tokens first.
 
 #### `type Rect`
 Rect defines a clipped drawing rectangle in terminal cell coordinates.
@@ -653,18 +655,27 @@ type Screen struct {
 - `func (s *Screen) Clear(bg vt.Color)` — Clear resets the back buffer and frame-local rendered indicator tracking for a new frame.
 - `func (s *Screen) Cursor() (x, y int, visible bool)` — Cursor returns the hardware cursor requested for this frame.
 - `func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold bool) int` — DrawBadge renders a compact semantic pill (" label ") and returns the x after the badge.
+- `func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, zone HitZone) int` — DrawBadgeHit draws a padded pill badge and registers its clickable HitZone when zone.Kind != "".
+- `func (s *Screen) DrawBadgeHitZone(x, y, maxX int, label string, fg, bg vt.Color, bold bool, scope, kind, id string, index int) int` — DrawBadgeHitZone draws a padded pill badge and registers a clickable HitZone over its bounds.
 - `func (s *Screen) DrawBox(r Rect, borderFG, fillBG vt.Color, fill bool)` — DrawBox draws a clean rounded box border around rect r and optionally fills its interior.
+- `func (s *Screen) DrawCardBoxHit(r Rect, borderFG, fillBG vt.Color, fill bool, hit HitZone)` — DrawCardBoxHit draws a rounded card box and registers hit when hit.Kind is non-empty.
+- `func (s *Screen) DrawCardBoxHitClipped(r, clip Rect, borderFG, fillBG vt.Color, scope, kind, id string, index int)` — DrawCardBoxHitClipped draws a rounded card box clipped to clip and registers a clickable HitZone over the visible intersection.
 - `func (s *Screen) DrawEdge(r Rect, e Edge)` — DrawEdge gives the border cells of r the colours of e. Their signs and background stay.
 - `func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal Palette) int` — DrawFilterChip draws one choice of a filter row, and returns where the next one starts.
+- `func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pal Palette, zone HitZone) int` — DrawFilterChipHit draws a filter chip and registers its clickable HitZone when zone.Kind != "".
+- `func (s *Screen) DrawFilterChipHitZone(x, y, maxX int, label string, active bool, pal Palette, scope, kind, id string, index int) int` — DrawFilterChipHitZone draws a filter chip and registers a clickable HitZone over its bounds.
 - `func (s *Screen) DrawHLine(x, y, w int, fg, bg vt.Color)` — DrawHLine draws a horizontal subtle divider line.
 - `func (s *Screen) DrawHeavyBox(r Rect, borderFG, fillBG vt.Color, fill bool)` — DrawHeavyBox draws a bold heavy-line box border around rect r and optionally fills its interior.
 - `func (s *Screen) DrawLink(x, y, maxWidth int, text string, link vt.Link, fg, bg vt.Color, attrs vt.Attr) int` — DrawLink draws text clipped to maxWidth cells and attaches an OSC 8 hyperlink to the drawn cells.
 - `func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette)` — DrawModalPreview draws a separated detail pane at the bottom of a modal.
+- `func (s *Screen) DrawProgressBar(x, y, width int, pct float64, fillFG, trackFG, bg vt.Color)` — DrawProgressBar renders a horizontal visual bar of width cells. When pct < 0, it draws a muted dashed unavailable track.
 - `func (s *Screen) DrawRichText(x, y, maxWidth int, text string, baseFG, bg vt.Color, pal Palette) int` — DrawRichText draws reference-styled text inside maxWidth cells, highlighting [[Key Terms]], `settings`/setting IDs, and keybindings distinctly from normal prose (never using pal...
 - `func (s *Screen) DrawScrollBadge(rightX, y, start, rendered, total int, pal Palette, bg vt.Color)` — DrawScrollBadge shows a position such as "↑ 12-34/48 ↓" when rows are out of view.
 - `func (s *Screen) DrawSegmentBar(x, y, width, unitW int, useGap bool, segs []Segment, bg vt.Color) int` — DrawSegmentBar draws segs from x, each unitW cells wide, with one blank cell between them when useGap is set. It stops at x+width and returns the cell after the last one.
+- `func (s *Screen) DrawSlantedBar(x, y, width, share int, fillFG, trackFG, bg vt.Color)` — DrawSlantedBar renders a horizontal slanted-cell progress bar (▰/▱) for share in [0, 100].
 - `func (s *Screen) DrawStarGutter(x, y int, starred bool, bg vt.Color, pal Palette) int` — DrawStarGutter draws the gutter and returns the x after it.
 - `func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int` — DrawText draws a UTF-8 string clipped to maxWidth cells, returning final x position.
+- `func (s *Screen) DrawTextHit(x, y, maxW int, text string, fg, bg vt.Color, attrs vt.Attr, hit HitZone) int` — DrawTextHit draws truncated text and registers hit across its rendered bounds when hit.Kind is non-empty.
 - `func (s *Screen) DrawTruncated(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int` — DrawTruncated draws text truncated with "…" if it exceeds maxWidth.
 - `func (s *Screen) DrawVLine(x, y, h int, fg, bg vt.Color)` — DrawVLine draws a vertical subtle divider line.
 - `func (s *Screen) FillEdge(r Rect, e Edge, inks ...vt.Color)` — FillEdge runs the colours of e over the row r, behind its text. Each letter gets the one of the inks that is easiest to read there. Without inks the letters get the colours.
@@ -681,6 +692,8 @@ type Screen struct {
 - `func (s *Screen) SetCursor(x, y int, visible bool)` — SetCursor positions the hardware cursor for text editing or attached terminal passthrough.
 - `func (s *Screen) SetLinkRange(x0, x1, y int, l vt.Link)` — SetLinkRange attaches l to cells [x0, x1) on row y.
 - `func (s *Screen) SetLinksEnabled(on bool)` — SetLinksEnabled toggles OSC 8 hyperlink emission during Flush (enabled by default).
+- `func (s *Screen) SetOnDrawBadge(fn func(x, y, w int, label string))` — SetOnDrawBadge registers an optional hook called whenever DrawBadge writes cells.
+- `func (s *Screen) SetOnDrawText(fn func(x, y, w int, text string))` — SetOnDrawText registers an optional hook called whenever DrawText writes cells.
 - `func (s *Screen) Size() (int, int)` — Size returns the current (width, height) in cells.
 
 #### `type Segment`
@@ -692,6 +705,15 @@ type Segment struct {
 	Attr	vt.Attr
 }
 ```
+
+#### `type StatusTable`
+StatusTable maps domain status names to semantic Palette color tokens. Passed by pointer on Palette so Palette stays comparable and free of global state.
+```go
+type StatusTable struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewStatusTable(lookup func(string) (string, bool)) *StatusTable` — NewStatusTable builds an immutable StatusTable backed by lookup.
 
 
 ## `ofam.dev/o-tui/value` (`package value`)
@@ -792,8 +814,8 @@ type Facts []Field
 Field is a value with its name.
 ```go
 type Field struct {
-	Name	string
-	Value	FieldValue
+	Name	string		`json:"name"`
+	Value	FieldValue	`json:"value"`
 }
 ```
 
@@ -804,10 +826,12 @@ type FieldValue struct {
 	// contains filtered or unexported fields
 }
 ```
+- `func AbsentValue() FieldValue`
 - `func BoolOf(v bool) FieldValue`
 - `func EmptyValue() FieldValue`
 - `func Find(fields []Field, name string) FieldValue` — Find is the value with a name, or one that is Absent.
 - `func FloatOf(v float64) FieldValue`
+- `func Int64Of(v int64) FieldValue`
 - `func IntOf(v int) FieldValue`
 - `func ListOf(v ...FieldValue) FieldValue`
 - `func NullValue() FieldValue`
@@ -823,6 +847,7 @@ type FieldValue struct {
 - `func (v FieldValue) From(origin Origin) FieldValue` — From is the value with where it comes from.
 - `func (v FieldValue) Holds() bool` — Holds is how a guard reads a value: false for what is missing, no, zero or an empty text.
 - `func (v FieldValue) Int() (int64, bool)`
+- `func (v FieldValue) IsZero() bool` — IsZero reports an Absent value, so `omitzero` struct fields omit it in JSON.
 - `func (v FieldValue) Kind() ValueKind`
 - `func (v FieldValue) List() ([]FieldValue, bool)`
 - `func (v FieldValue) MarshalJSON() ([]byte, error)`
@@ -833,6 +858,7 @@ type FieldValue struct {
 - `func (v FieldValue) Text() (string, bool)`
 - `func (v FieldValue) Time() (time.Time, bool)`
 - `func (v *FieldValue) UnmarshalJSON(raw []byte) error` — UnmarshalJSON reads any JSON. A number without a fraction is an Int.
+- `func (v FieldValue) WithOrigin(origin Origin) FieldValue` — WithOrigin is an alias for From, returning a copy tagged with origin.
 
 #### `type Fields`
 Fields are named values that JSON writes as one object. Their order is kept, since a view asks the guards of a choice from the first to the last.
@@ -955,7 +981,8 @@ type Rect struct {
 Ref names one record.
 ```go
 type Ref struct {
-	Kind, ID string
+	Kind	string	`json:"kind"`
+	ID	string	`json:"id"`
 }
 ```
 
