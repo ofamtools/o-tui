@@ -313,24 +313,13 @@ func (c collection) bySections(steps int) int {
 
 // keepPad is the effective scrolloff margin for a viewport of lines.
 func (c collection) keepPad(lines int) int {
-	if lines <= 2 {
-		return 0
-	}
-	return max(0, min(c.shape.Scrolloff, (lines-1)/2))
+	return EffectiveScrolloff(lines, c.shape.Scrolloff)
 }
 
 // maxTop is the furthest first row when scrolling past the end, stopping right before the last row
 // would cross the scrolloff boundary or leave the viewport.
 func (c collection) maxTop(lines int) int {
-	last := len(c.visible) - 1
-	if last <= 0 {
-		return 0
-	}
-	pad := c.keepPad(lines)
-	for pad > 0 && !c.fits(max(0, last-pad), last, lines) {
-		pad--
-	}
-	return max(0, last-pad)
+	return maxVariableTop(len(c.visible), lines, c.shape.Scrolloff, c.height)
 }
 
 // wheel moves the cursor by by rows and, with ScrollPastEnd, continues scrolling top past the last
@@ -364,44 +353,5 @@ func (c *collection) wheel(by, height int) {
 // top is the first row to show in lines, so that the cursor and the rows around it are in sight and
 // the view moves as little as it can. Without ScrollPastEnd, no space is left below the last row.
 func (c collection) top(lines int) int {
-	last := len(c.visible) - 1
-	top := c.clamp(c.state.Top)
-	pad := c.keepPad(lines)
-	for pad > 0 && !c.fits(max(0, c.at-pad), min(last, c.at+pad), lines) {
-		pad--
-	}
-	end := min(last, c.at+pad)
-	if !c.shape.ScrollPastEnd {
-		top = max(min(top, max(0, c.at-pad)), min(c.at, end-lines+1)) // a row has at least one line
-		for top < c.at && !c.fits(top, end, lines) {
-			top++
-		}
-		for top > 0 && c.fits(top-1, last, lines) {
-			top--
-		}
-		return top
-	}
-	maxTop := c.maxTop(lines)
-	top = min(top, maxTop)
-	if wantTop := max(0, c.at-pad); top > wantTop {
-		top = wantTop
-	}
-	extra := max(0, c.at+pad-last)
-	budget := max(1, lines-extra)
-	if low := min(c.at, end-budget+1); top < low {
-		top = low
-	}
-	for top < c.at && !c.fits(top, end, budget) {
-		top++
-	}
-	return max(0, min(top, maxTop))
-}
-
-func (c collection) fits(from, to, lines int) bool {
-	for n := from; n <= to; n++ {
-		if lines -= c.height(n, n == from); lines < 0 {
-			return false
-		}
-	}
-	return true
+	return clampVariableTop(c.state.Top, c.at, len(c.visible), lines, c.shape.Scrolloff, c.shape.ScrollPastEnd, c.height)
 }

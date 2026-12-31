@@ -12,6 +12,8 @@ func TestEncapsulation(t *testing.T) {
 		"keymap/keymap.go":  {"Resolver"},
 		"motion/grid.go":    {"Grid"},
 		"markdown/parse.go": {"Fence"},
+		"presenter/list.go": {"List"},
+		"host/host.go":      {"Host"},
 	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {

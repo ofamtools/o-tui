@@ -25,6 +25,296 @@ type Framebuffer interface {
 - `func On(screen *screen.Screen) Framebuffer` — On draws on a screen that somebody else began and will flush.
 
 
+## `ofam.dev/o-tui/host` (`package host`)
+
+Package host runs a declarative page whose layout is a views.ViewRecord.
+
+### Constants
+```go
+const (
+	// DefaultHeadingSpaceBefore is the universal blank-line margin above a heading component.
+	DefaultHeadingSpaceBefore	= 1
+	// DefaultHeadingSpaceAfter is the universal blank-line margin below a heading component.
+	DefaultHeadingSpaceAfter	= 1
+	// DefaultHeadingHeight is the default vertical height of a heading (before + line + after).
+	DefaultHeadingHeight	= DefaultHeadingSpaceBefore + 1 + DefaultHeadingSpaceAfter
+)
+const Rows = "rows"
+```
+
+### Functions
+- `func ExpandComponents(p views.ViewPart) views.ViewPart` — ExpandComponents rewrites reusable declarative view components (such as "heading" / "header") into primitive o-tui ViewParts before compilation.
+- `func Flag(name string, on bool) value.Field` — Flag returns a boolean field for declarative view binding.
+- `func ReadKept(kept json.RawMessage, into any) bool` — ReadKept decodes a persisted JSON payload into into. Fields whose JSON type changed are left untouched; returns false only when the payload cannot be decoded at all.
+- `func Text(name, text string) value.Field` — Text returns a plain text field for declarative view binding.
+- `func Toned(name, text, tone string) value.Field` — Toned returns a text field carrying a semantic tone token.
+- `func Words(name string, all ...Word) value.Field` — Words encodes a sequence of styled Word spans as a list field for views.
+
+### Types
+#### `type Arrange`
+Arrange constructs the collection presenter for the lines: presenter.NewList, NewTable or NewOutline.
+```go
+type Arrange func(value.Loaded[presenter.Dataset], value.RegionState, presenter.Shape) presenter.CollectionPresenter
+```
+
+#### `type Canvas`
+Canvas is one frame's drawing target for Host.Draw.
+```go
+type Canvas struct {
+	Screen	*screen.Screen
+	Area	screen.Rect
+	Palette	screen.Palette
+	Live	bool
+
+	OnText	func(renderer.PlacedText)
+
+	OnMark	func(line int, ref value.Ref, at screen.Rect)
+
+	User	any
+}
+```
+
+#### `type Click`
+Click reports a click on a painted hit zone. Double triggers Command{Name: "open"} when unhandled.
+```go
+type Click struct {
+	Kind	string
+	ID	string
+	Index	int
+	Sub	int
+	X, Y	int
+	Double	bool
+}
+```
+
+#### `type Command`
+Command is a named host or page operation (for example "open" on double-click).
+```go
+type Command struct {
+	Name	string
+	N	int
+	Arg	string
+}
+```
+
+#### `type Cursor`
+Cursor describes the host's list cursor and visible viewport bounds.
+```go
+type Cursor struct {
+	At, Size, Chrome, RowHeight	int
+	ViewTop, ViewBottom		int
+	HasViewport			bool
+	InHistory			bool
+}
+```
+
+#### `type CustomIntent`
+CustomIntent wraps a caller-defined intent value so Spec.Do handles it inside Host.Do's Refresh -> Spec.Do -> Refresh -> settle lifecycle.
+```go
+type CustomIntent struct {
+	Value any
+}
+```
+
+#### `type Effect`
+Effect is a side-effect returned by Spec.Do and forwarded out of Host.Do.
+```go
+type Effect any
+```
+
+#### `type Facts`
+Facts describes the host's current cursor, viewport, and focused line index.
+```go
+type Facts struct {
+	Cursor		Cursor
+	Line		int
+	HasFocused	bool
+}
+```
+
+#### `type Host`
+Host holds the strictly encapsulated runtime state of one declarative page.
+```go
+type Host struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(spec Spec) *Host` — New compiles the view record in spec and initializes a Host. A malformed view record panics immediately so page tests catch view defects.
+- `func (h *Host) Area(canvas string) (at value.Rect, ok bool)` — Area returns the laid-out rectangle of a named canvas at the size of the last Settle.
+- `func (h *Host) At() int` — At returns the index of the focused row among the currently listed rows.
+- `func (h *Host) Current() (int, bool)` — Current returns the index of the focused line among the lines of the last Reading.
+- `func (h *Host) Do(in Intent, s Snapshot) []Effect` — Do runs Refresh -> Spec.Do -> built-in navigation (if unhandled) -> Refresh -> settle.
+- `func (h *Host) Draw(c Canvas, s Snapshot)` — Draw lays out, paints, blits, registers hit zones, and invokes custom painters on c.
+- `func (h *Host) Facts(s Snapshot) Facts` — Facts reports the current cursor, viewport bounds, and focused line index.
+- `func (h *Host) Focus(key string) bool` — Focus moves the cursor to the line with Key == key, reporting whether it is currently listed.
+- `func (h *Host) Folded() (out []string)` — Folded returns the sorted list of toggled fold keys.
+- `func (h *Host) Keep(s Snapshot, own ...value.Field) value.Fields` — Keep encodes the cursor position, folded keys, and caller-supplied fields for session persistence.
+- `func (h *Host) Listed() []int` — Listed returns the Reading.Lines indices of every currently listed row, whether visible or scrolled out.
+- `func (h *Host) Open(key string) bool` — Open reports whether children under key are currently shown.
+- `func (h *Host) Place(s Snapshot) presenter.Kept` — Place captures the current cursor key, index, and top scroll offset for persistence.
+- `func (h *Host) Refresh(s Snapshot)` — Refresh re-reads the page when Stamp changed (or when Stamp is nil).
+- `func (h *Host) Reset()` — Reset returns the cursor to the first line while preserving folded state.
+- `func (h *Host) Resume(raw json.RawMessage, s Snapshot)` — Resume restores cursor position and folded state from JSON produced by Keep.
+- `func (h *Host) Return(to presenter.Kept, s Snapshot)` — Return restores a previously captured cursor position.
+- `func (h *Host) ScrollTop(top int)` — ScrollTop positions the first visible row directly (used by line-viewport hosts).
+- `func (h *Host) Select(row int)` — Select moves the cursor to listed row index row.
+- `func (h *Host) SetOpen(key string, open bool)` — SetOpen sets whether children under key are shown.
+- `func (h *Host) Show(key, inside string, s Snapshot)` — Show refreshes the page with the cursor on key. If key is not listed, it opens inside and tries again.
+- `func (h *Host) Size() (w, hi int)` — Size returns the width and height from the last Settle or initial Draw.
+- `func (h *Host) WakeAt() time.Time` — WakeAt returns the next scheduled self-refresh timestamp from the last Reading.
+
+#### `type Intent`
+Intent is an input delivered to Host.Do.
+```go
+type Intent interface {
+	// contains filtered or unexported methods
+}
+```
+
+#### `type JumpRoot`
+JumpRoot steps across section or root boundaries by Delta steps.
+```go
+type JumpRoot struct {
+	Delta int
+}
+```
+
+#### `type Line`
+Line is one row of a page. Its Key distinguishes it from the others and stays the same after an update.
+```go
+type Line struct {
+	Key	string
+	HitID	string
+	Section	string
+	Heading	bool
+	Height	int
+	Under	int
+	Pinned	bool
+
+	Above, Below	int
+	Active		func() int
+	Caret		*int
+	Values		func() []value.Field
+}
+```
+
+#### `type Painter`
+Painter draws a named canvas region that Go renders directly inside a declarative view.
+```go
+type Painter func(Place)
+```
+
+#### `type Place`
+Place is the geometry, styling, and row context passed to a Painter. Line is -1 outside the list, and Back is the background color painted behind Clip.
+```go
+type Place struct {
+	Canvas		Canvas
+	Snapshot	Snapshot
+	Rect		screen.Rect
+	Clip		screen.Rect
+	Line		int
+	Focused		bool
+	Active		bool
+	Back		vt.Color
+	Fore		vt.Color
+	Attrs		vt.Attr
+}
+```
+
+#### `type Reading`
+Reading is what a page has to show. Values is asked for each frame, since relative timestamps such as "3m ago" can change with time alone.
+```go
+type Reading struct {
+	Values	func() []value.Field
+	Lines	[]Line
+	Away	bool
+	Pins	int
+	Wake	time.Time
+}
+```
+
+#### `type Select`
+Select moves the cursor to row Index.
+```go
+type Select struct {
+	Index int
+}
+```
+
+#### `type Settle`
+Settle reports the available viewport size and Vim-style scrolloff margin.
+```go
+type Settle struct {
+	W, H		int
+	Covered		bool
+	Scrolloff	int
+}
+```
+
+#### `type Snapshot`
+Snapshot is the read-only environment passed to Host during Refresh, Do, Facts, Draw, and cursor persistence. A nil Snapshot is valid and leaves scroll-past-end unchanged.
+```go
+type Snapshot interface {
+	ScrollPastEnd() bool
+}
+```
+
+#### `type Spec`
+Spec configures one declarative Host.
+```go
+type Spec struct {
+	View	[]byte
+	Arrange	Arrange
+
+	HeadingLines, Gap	int
+	Sticky			bool
+	Outline			presenter.OutlineRules
+	MinW, MinH		int
+	Chrome			int
+	Tall			bool
+	Margin			bool
+	Stays			bool
+
+	Stamp	func(Snapshot) string
+	Read	func(Snapshot) Reading
+
+	Do		func(Intent, Snapshot) ([]Effect, bool)
+	Painters	map[string]Painter
+	Moved		func()
+	Scope		string
+}
+```
+
+#### `type StaticSnapshot`
+StaticSnapshot is a simple Snapshot value with a fixed scroll-past-end preference.
+```go
+type StaticSnapshot struct {
+	PastEnd bool
+}
+```
+- `func (s StaticSnapshot) ScrollPastEnd() bool` — ScrollPastEnd reports whether lists should scroll past the last row up to scrolloff.
+
+#### `type Wheel`
+Wheel reports a mouse-wheel scroll over the page (negative = up, positive = down).
+```go
+type Wheel struct {
+	Delta	int
+	Kind	string
+	ID	string
+	X, Y	int
+}
+```
+
+#### `type Word`
+Word is a styled span in a multi-color text run.
+```go
+type Word struct {
+	Text, Tone, Weight	string
+	Bold, Cut		bool
+}
+```
+
+
 ## `ofam.dev/o-tui/key` (`package key`)
 
 ### Constants
@@ -513,6 +803,21 @@ Package nearest finds the names that are closest to a mistyped one, for error me
 
 Package presenter answers what a view asks about records and about the session, so that views never compute and never see a record.
 
+### Constants
+```go
+const DefaultScrolloff = 3
+```
+
+### Functions
+- `func ClampTop(top, cursor, total, visible, scrolloff int) int` — ClampTop computes the next top visible row for a fixed-height viewport using Vim scrolloff semantics: the cursor moves freely across the viewport without scrolling until its dis...
+- `func ClampTopOpt(top, cursor, total, visible, scrolloff int, pastEnd bool) int` — ClampTopOpt dispatches to ClampTopPastEnd when pastEnd is true, or ClampTop otherwise.
+- `func ClampTopPastEnd(top, cursor, total, visible, scrolloff int) int` — ClampTopPastEnd computes the next top visible row for a fixed-height viewport while allowing scrolling past the last row until only scrolloff rows remain above the last row.
+- `func ClampVariableTop(top, cursor, total, lines, scrolloff int, height func(row int, first bool) int) int` — ClampVariableTop computes the next top visible row for a variable-height list using Vim scrolloff semantics.
+- `func ClampVariableTopPastEnd(top, cursor, total, lines, scrolloff int, height func(row int, first bool) int) int` — ClampVariableTopPastEnd computes the next top visible row for a variable-height list while allowing scrolling past the last row up to the effective scrolloff boundary.
+- `func EffectiveScrolloff(visible, scrolloff int) int` — EffectiveScrolloff clamps scrolloff to [0, (visible-1)/2] so tiny viewports (visible <= 2*scrolloff) keep a stable middle row without oscillation.
+- `func JumpRootIndex(cur, n, delta int, isRoot func(i int) bool) int` — JumpRootIndex steps from cur across indices where isRoot(i) is true by delta steps (positive = forward, negative = backward), clamping at the first/last root found.
+- `func MaxTopPastEnd(total, visible, scrolloff int) int` — MaxTopPastEnd returns the furthest allowed top index when scrolling past the end, stopping right before the last item would cross the scrolloff boundary or leave view.
+
 ### Types
 #### `type Badge`
 Badge is a property that stands out by its tone.
@@ -542,6 +847,25 @@ type CollectionPresenter interface {
 - `func NewSplit(left, right CollectionPresenter, st value.RegionState) CollectionPresenter` — NewSplit presents two sides. Focused stays the row of the left one, which the right one is about.
 - `func NewTable(rows value.Loaded[Dataset], st value.RegionState, shape Shape) CollectionPresenter` — NewTable presents rows that State.Sort may reorder.
 - `func NewTabs(st value.RegionState, parts ...Named) CollectionPresenter` — NewTabs presents one of several collections. It needs at least one.
+
+#### `type Column`
+Column is one column of a list. One without a width takes what is left, and Need is the width of the list from which it is shown.
+```go
+type Column struct {
+	ID, Head	string
+	W, Need		int
+	Right		bool
+	X		int
+}
+```
+
+#### `type Columns`
+Columns are the columns that fit, each at its place.
+```go
+type Columns []Column
+```
+- `func FitColumns(x, width int, cols []Column) Columns` — FitColumns places the columns side by side from x on.
+- `func (cs Columns) Of(id string) Column` — Of finds a column. One that is not shown has width 0.
 
 #### `type CompositePresenter`
 CompositePresenter is the second face of Split and Tabs.
@@ -605,6 +929,45 @@ type ItemPresenter interface {
 }
 ```
 - `func NewItem(rec value.Record, noun value.NounDef, labels map[value.Ref]string, can []value.ActionID) ItemPresenter` — NewItem presents one record.
+
+#### `type Kept`
+Kept is the persisted place in a list for the next run: the row by its ID, and its index for when the row is gone.
+```go
+type Kept struct {
+	ID	string	`json:"id,omitempty"`
+	At	int	`json:"at,omitempty"`
+	Top	int	`json:"top,omitempty"`
+}
+```
+
+#### `type List`
+List tracks the cursor and scroll position of one list of rows.
+```go
+type List struct {
+	// contains filtered or unexported fields
+}
+```
+- `func (l List) At(n int) int` — At is the cursor's row in a list of n.
+- `func (l List) Keep(n int, id func(row int) string) Kept` — Keep is the place of the cursor in a list of n rows. id may be nil for rows without one.
+- `func (l *List) Move(delta, n int)` — Move moves the cursor by delta rows.
+- `func (l *List) Reset()` — Reset goes back to the first row while keeping the configured scrolloff and scrollPastEnd.
+- `func (l *List) Return(to Kept, n int, id func(row int) string)` — Return goes to a kept place in a list of n rows: to the row itself wherever it is now, else to the row at that number. The row stays at the same height of the screen.
+- `func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int)` — ScrollHeights is SettleHeights without moving the cursor: when a list gets shorter and then grows back, the cursor is on its old row again.
+- `func (l *List) ScrollHeightsWithScrolloff(n, lines, scrolloff int, height func(row int, first bool) int)` — ScrollHeightsWithScrolloff updates scrolloff and scrolls the variable-height list without modifying the stored cursor index.
+- `func (l *List) ScrollPast(delta, n int)` — ScrollPast is for the wheel: with the cursor on the last row, the view goes on by delta rows. The next Settle stops it at the scrolloff margin.
+- `func (l List) ScrollPastEnd() bool` — ScrollPastEnd reports whether scrolling past the last row is enabled.
+- `func (l List) Scrolloff() int` — Scrolloff returns the configured scrolloff margin.
+- `func (l *List) Select(i, n int)` — Select moves the cursor to row i of n, or the nearest one.
+- `func (l *List) SelectTop(i, n int)` — SelectTop is Select with the row at the top of the space, as far as the end of the list and the scrolloff allow it.
+- `func (l *List) SetScrollPastEnd(on bool)` — SetScrollPastEnd enables or disables scrolling past the last row up to scrolloff.
+- `func (l *List) SetScrolloff(n int)` — SetScrolloff sets the Vim-style scrolloff margin (clamped >= 0; 0 opts out).
+- `func (l *List) Settle(n, visible int)` — Settle fits the list to n rows with room for visible, and keeps the cursor in view (respecting the configured scrolloff and scrollPastEnd settings).
+- `func (l *List) SettleHeights(n, lines int, height func(row int, first bool) int)` — SettleHeights is Settle for rows of different heights: lines is the space, and height gives the lines of a row, which can depend on whether it is the first visible one.
+- `func (l *List) SettleHeightsWithScrolloff(n, lines, scrolloff int, height func(row int, first bool) int)` — SettleHeightsWithScrolloff updates scrolloff and settles the variable-height list.
+- `func (l *List) SettleWithScrolloff(n, visible, scrolloff int)` — SettleWithScrolloff updates scrolloff and settles the fixed-height list.
+- `func (l List) Top() int` — Top is the first visible row.
+- `func (l List) ViewRange(n int) (int, int)` — ViewRange returns the inclusive [top, bottom] row indices visible in the current viewport.
+- `func (l *List) WrapMove(delta, n int)` — WrapMove moves the cursor by delta rows, wrapping around [0, n-1].
 
 #### `type Named`
 Named is a collection as one side or one tab.
