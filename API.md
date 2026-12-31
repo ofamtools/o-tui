@@ -2698,6 +2698,46 @@ type State struct {
 ```
 
 
+## `ofam.dev/o-tui/sectionhead` (`package sectionhead`)
+
+Package sectionhead renders reusable, theme-aware section headers with vertical and horizontal breathing room, semantic tones, and strict pal.Focus exclusivity.
+
+### Functions
+- `func Draw(scr *screen.Screen, pal screen.Palette, r screen.Rect, h Header) int` — Draw paints h inside r (clipped to min(r.H, Height(h)) rows), fills the region cleanly with BG, paints the text row at r.Y+padTop with horizontal whitespace on both left and rig...
+- `func Height(h Header) int` — Height returns the exact total number of terminal rows consumed by h (padTop + 1 + padBottom).
+- `func Metrics(h Header) (padTop, padBottom, padX int)` — Metrics resolves the effective (padTop, padBottom, padX) spacing for h after applying variant defaults, explicit positive/negative overrides, and OmitTop.
+
+### Types
+#### `type Header`
+Header describes a theme-aware section header value object.
+```go
+type Header struct {
+	Glyph		string
+	Title		string
+	Subtitle	string
+	Right		string
+	Variant		Variant
+	Tone		string
+	SubtitleTone	string
+	RightTone	string
+	RuleTone	string
+	BG		vt.Color
+	BandBG		vt.Color
+	PadX		int
+	PadTop		int
+	PadBottom	int
+	OmitTop		bool
+}
+```
+
+#### `type Variant`
+Variant selects the spacing and decoration style of a section header.
+```go
+type Variant string
+```
+- `func ParseVariant(s string) Variant` — ParseVariant normalizes a string variant name to a known Variant, defaulting to VariantRoomy.
+
+
 ## `ofam.dev/o-tui/themepick` (`package themepick`)
 
 Package themepick provides a 2-pane visual color theme selector with selectable themes and 4-color swatch dots on the left and a live token table plus miniature UI preview card ...

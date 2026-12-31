@@ -4,10 +4,10 @@ Module: `ofam.dev/o-tui` (Go 1.26+)
 
 ## 1. What This Package Owns (vs `mabuchii` & Sibling `o-*` Libraries)
 
-`o-tui` owns the reusable, zero-BubbleTea declarative terminal UI engine and widget library across its 24 packages:
+`o-tui` owns the reusable, zero-BubbleTea declarative terminal UI engine and widget library across its 25 packages:
 - **Input & keymaps:** `key`, `keymap`, `motion`, `nearest`
 - **Declarative UI core:** `value`, `presenter`, `views`, `renderer`, `screen`, `fb`, `host`
-- **Reusable widgets & viewers:** `markdown`, `grid`, `pill`, `notice`, `confirm`, `formnav`, `searchbox`, `composer`, `input`, `reader`, `colorpick`, `themepick`, `editor`
+- **Reusable widgets & viewers:** `markdown`, `grid`, `pill`, `sectionhead`, `notice`, `confirm`, `formnav`, `searchbox`, `composer`, `input`, `reader`, `colorpick`, `themepick`, `editor`
 
 **Dependency & ownership boundaries:**
 - May depend on `ofam.dev/o-term`, `ofam.dev/o-edit`, `ofam.dev/o-archtest`, and `github.com/mattn/go-runewidth`.

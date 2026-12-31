@@ -26,7 +26,7 @@ go get ofam.dev/o-tui@latest
 
 ## Package Map
 
-`o-tui` ships **24** focused Go packages:
+`o-tui` ships **25** focused Go packages:
 
 | Package | Responsibility |
 | --- | --- |
@@ -44,6 +44,7 @@ go get ofam.dev/o-tui@latest
 | `ofam.dev/o-tui/markdown` | Markdown block and inline AST parser with GFM tables, callouts, checklists, XML blocks, and wrapped span distribution |
 | `ofam.dev/o-tui/grid` | Content-aware table/grid column sizing, horizontal viewport windowing, focus scopes (`cell`/`row`/`column`), and tree markers |
 | `ofam.dev/o-tui/pill` | Pill and chip renderer (badge, inline, compact, block, button), windowed strips, wrapped grids, hit zones, and zero-width inline markers |
+| `ofam.dev/o-tui/sectionhead` | Theme-aware section headers with vertical and horizontal whitespace padding (`roomy`, `compact`, `rule`), right-aligned metadata, and narrow-width truncation |
 | `ofam.dev/o-tui/notice` | Reusable 1-row semantic flash banners (`rose`, `amber`, `cyan`, `emerald`) |
 | `ofam.dev/o-tui/confirm` | Confirmation dialog with safe Cancel default, settle timer, unread scroll gate, and explicit choice enforcement |
 | `ofam.dev/o-tui/formnav` | Reusable form focus-ring navigator (fields + dynamic action buttons) and save-intent policy (`:w`, `:w!`, primary click guard, dynamic Save as New) |
@@ -69,7 +70,7 @@ flowchart LR
   H --> VW
   H --> R
   H --> FB
-  W["widgets (grid, pill, confirm, input, composer, reader, searchbox, colorpick, themepick, editor)"] --> S
+  W["widgets (grid, pill, sectionhead, confirm, input, composer, reader, searchbox, colorpick, themepick, editor)"] --> S
   M["markdown"] --> W
 ```
 
