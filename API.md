@@ -2296,6 +2296,57 @@ type InlineLook struct {
 }
 ```
 
+#### `type Mark`
+Mark is one single-cell mark of a MarkLine.
+```go
+type Mark struct {
+	Key	string
+	Glyph	string
+	Color	vt.Color
+	Fill	vt.Color
+	Dim	bool
+	Hit	screen.HitZone
+}
+```
+
+#### `type MarkArea`
+MarkArea is the cell area of one drawn mark.
+```go
+type MarkArea struct {
+	Index	int
+	Key	string
+	Rect	screen.Rect
+}
+```
+
+#### `type MarkLine`
+MarkLine describes one line of marks. Marks keep the caller's order; the first one stays in sight, so put the most urgent one first.
+```go
+type MarkLine struct {
+	Marks		[]Mark
+	Gap		int
+	Focused		bool
+	FocusIdx	int
+	Tail		string
+	BG		vt.Color
+	Narrow		int
+	MoreHit		screen.HitZone
+}
+```
+
+#### `type MarkLineResult`
+MarkLineResult reports what DrawMarks drew.
+```go
+type MarkLineResult struct {
+	Cells	int
+	Rows	int
+	Marks	[]MarkArea
+	More	screen.Rect
+	Rest	int
+}
+```
+- `func DrawMarks(s *screen.Screen, x, y, width int, line MarkLine, pal screen.Palette) MarkLineResult` — DrawMarks paints line at (x, y) within width cells.
+
 #### `type Pill`
 Pill describes one renderable pill or chip.
 ```go
