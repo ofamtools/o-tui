@@ -810,6 +810,8 @@ type Item struct {
 	Code		string
 	Key		string
 	Group		string
+	GroupCue	string
+	GroupTone	string
 	Tone		string
 	Destructive	bool
 }
@@ -836,7 +838,7 @@ type Menu struct {
 - `func (m *Menu) Move(dx, dy int)` — Move moves keyboard focus in the multi-column grid by (dx columns, dy rows).
 - `func (m *Menu) Rect() screen.Rect` — Rect returns the last rendered outer bounding rectangle of the popover.
 - `func (m *Menu) Scroll(delta int)` — Scroll adjusts the visible grid row offset by delta.
-- `func (m *Menu) ScrollRow() int` — ScrollRow returns the current top visible grid row.
+- `func (m *Menu) ScrollRow() int` — ScrollRow returns the current top visible grid line offset.
 - `func (m *Menu) SelectedItem() (Item, bool)` — SelectedItem returns the currently focused item (or hovered if clicked).
 - `func (m *Menu) SetHovered(idx int) bool` — SetHovered updates the hovered item index and reports whether it changed.
 - `func (m *Menu) SetMode(mode StyleMode)` — SetMode switches between ModeTiles and ModeButtons.

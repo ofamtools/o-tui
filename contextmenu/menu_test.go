@@ -26,13 +26,21 @@ func screenText(s *screen.Screen, w, h int) string {
 func TestContextMenuSixColumnTilesAndLiveHoverInspector(t *testing.T) {
 	items := make([]Item, 18)
 	for i := range items {
+		group, cue, gtone := "Focused Record", "THIS RECORD", "amber"
+		if i >= 6 && i < 12 {
+			group, cue, gtone = "Dashboard", "THIS PAGE", "blue"
+		} else if i >= 12 {
+			group, cue, gtone = "Global", "GLOBAL", "emerald"
+		}
 		items[i] = Item{
 			ID:          fmt.Sprintf("act.%d", i),
 			Label:       fmt.Sprintf("Action %d", i),
 			Description: fmt.Sprintf("Detailed explanation for action %d on this record", i),
 			Glyph:       "◆",
 			Key:         string(rune('a' + i)),
-			Group:       "Focused Item",
+			Group:       group,
+			GroupCue:    cue,
+			GroupTone:   gtone,
 			Tone:        "cyan",
 		}
 	}

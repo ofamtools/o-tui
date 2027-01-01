@@ -49,7 +49,9 @@ type Item struct {
 	Glyph       string
 	Code        string // optional 2-char tile code (e.g. "+n", "★s"); derived from Glyph+Key if empty
 	Key         string
-	Group       string
+	Group       string // section heading (e.g. ContextChain scope title)
+	GroupCue    string // short badge cue (e.g. "THIS RECORD", "RELATED", "THIS PAGE", "GLOBAL")
+	GroupTone   string // semantic color tone for the group header
 	Tone        string
 	Destructive bool
 }
@@ -88,6 +90,7 @@ type Menu struct {
 	hovered       int // mouse hover index (-1 when none)
 	scrollRow     int
 	lastCols      int
+	lastRows      [][]int // laid-out grid rows (each entry holds item indices on that row)
 	lastRect      screen.Rect
 }
 
@@ -263,10 +266,7 @@ func (m *Menu) Move(dx, dy int) {
 	if n == 0 {
 		return
 	}
-	cols := max(1, m.lastCols)
 	m.hovered = -1 // keyboard navigation takes over inspector preview
-	row := m.cursor / cols
-	col := m.cursor % cols
 	if dx != 0 {
 		next := m.cursor + dx
 		if next < 0 {
@@ -278,6 +278,25 @@ func (m *Menu) Move(dx, dy int) {
 		return
 	}
 	if dy != 0 {
+		if len(m.lastRows) > 0 {
+			curRow, curCol := 0, 0
+			for ri, row := range m.lastRows {
+				for ci, idx := range row {
+					if idx == m.cursor {
+						curRow, curCol = ri, ci
+					}
+				}
+			}
+			newRow := (curRow + dy + len(m.lastRows)) % len(m.lastRows)
+			target := m.lastRows[newRow]
+			if len(target) > 0 {
+				m.cursor = target[min(curCol, len(target)-1)]
+			}
+			return
+		}
+		cols := max(1, m.lastCols)
+		row := m.cursor / cols
+		col := m.cursor % cols
 		totalRows := (n + cols - 1) / cols
 		newRow := (row + dy + totalRows) % totalRows
 		next := newRow*cols + col
@@ -290,33 +309,31 @@ func (m *Menu) Move(dx, dy int) {
 
 // Scroll adjusts the visible grid row offset by delta.
 func (m *Menu) Scroll(delta int) {
-	n := len(m.items)
-	if n == 0 {
+	if len(m.items) == 0 {
 		return
 	}
-	cols := max(1, m.lastCols)
-	totalRows := (n + cols - 1) / cols
-	m.scrollRow = max(0, min(m.scrollRow+delta, max(0, totalRows-1)))
+	totalLines := max(1, len(m.lastRows)*2)
+	m.scrollRow = max(0, min(m.scrollRow+delta, max(0, totalLines-1)))
 }
 
-// ScrollRow returns the current top visible grid row.
+// ScrollRow returns the current top visible grid line offset.
 func (m *Menu) ScrollRow() int { return m.scrollRow }
 
 // Rect returns the last rendered outer bounding rectangle of the popover.
 func (m *Menu) Rect() screen.Rect { return m.lastRect }
 
-func (m *Menu) recordLayout(cols int, rect screen.Rect, visibleRows int) {
+func (m *Menu) recordLayout(cols int, rect screen.Rect, itemRows [][]int, cursorLine, visibleLines int) {
 	m.lastCols = max(1, cols)
 	m.lastRect = rect
-	if len(m.items) == 0 || visibleRows <= 0 {
+	m.lastRows = itemRows
+	if len(m.items) == 0 || visibleLines <= 0 {
 		m.scrollRow = 0
 		return
 	}
-	curRow := m.cursor / m.lastCols
-	if curRow < m.scrollRow {
-		m.scrollRow = curRow
-	} else if curRow >= m.scrollRow+visibleRows {
-		m.scrollRow = curRow - visibleRows + 1
+	if cursorLine < m.scrollRow {
+		m.scrollRow = max(0, cursorLine-1)
+	} else if cursorLine >= m.scrollRow+visibleLines {
+		m.scrollRow = max(0, cursorLine-visibleLines+1)
 	}
 }
 
@@ -420,12 +437,8 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 		}
 	}
 
-	rowsNeeded := max(1, (len(items)+max(1, cols)-1)/max(1, cols))
-	rowStride := 1
-	if mode == ModeTiles {
-		rowStride = 2 // 1 blank breathing row between tile rows so every 2-char block pops cleanly
-	}
-	gridContentH := rowsNeeded * rowStride
+	gridLines, itemRows, cursorLine := buildGridLines(items, max(1, cols), mode, m.Cursor())
+	gridContentH := max(1, len(gridLines))
 	wantH := max(10, min(bounds.H-2, gridContentH+4))
 
 	// Anchor near clicked row/badge when Anchor() is set, clamping cleanly inside bounds.
@@ -443,8 +456,8 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 		}
 	}
 	rect := screen.Rect{X: x, Y: y, W: totalW, H: wantH}
-	visibleRows := max(1, (rect.H-4+rowStride-1)/rowStride)
-	m.recordLayout(cols, rect, visibleRows)
+	innerH := max(1, rect.H-3)
+	m.recordLayout(cols, rect, itemRows, cursorLine, innerH)
 
 	// Outer popover frame with backdrop hit zone so clicks inside don't dismiss the menu.
 	s.DrawBox(rect, pal.Focus, pal.Surface, true)
@@ -466,7 +479,7 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 		rightX--
 	}
 
-	modeLabel := "Tiles · 6-col"
+	modeLabel := fmt.Sprintf("Tiles · %d-col", cols)
 	if mode == ModeButtons {
 		modeLabel = "Buttons"
 	}
@@ -487,7 +500,6 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 
 	// Split body into Grid Rect + optional Dashboard-style Inspector Rect.
 	innerY := rect.Y + 2
-	innerH := max(1, rect.H-3)
 	var gridRect, inspRect screen.Rect
 	var divX int
 	if showInspector {
@@ -505,7 +517,7 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 		gridRect = screen.Rect{X: rect.X + 2, Y: innerY, W: rect.W - 4, H: innerH}
 	}
 
-	drawGrid(s, gridRect, m, items, cols, cellW, tileW, rowStride, visibleRows, scope, pal)
+	drawGrid(s, gridRect, m, items, gridLines, cellW, tileW, scope, pal)
 	if showInspector {
 		drawInspector(s, inspRect, m, pal)
 	}
@@ -513,7 +525,93 @@ func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal scree
 	return rect
 }
 
-func drawGrid(s *screen.Screen, area screen.Rect, m *Menu, items []Item, cols, cellW, tileW, rowStride, visibleRows int, scope string, pal screen.Palette) {
+type gridLine struct {
+	header    bool
+	blank     bool
+	group     string
+	groupCue  string
+	groupTone string
+	indices   []int
+}
+
+func buildGridLines(items []Item, cols int, mode StyleMode, cursor int) (lines []gridLine, itemRows [][]int, cursorLine int) {
+	if len(items) == 0 || cols <= 0 {
+		return nil, nil, 0
+	}
+	hasGroups := false
+	for _, it := range items {
+		if strings.TrimSpace(it.Group) != "" || strings.TrimSpace(it.GroupCue) != "" {
+			hasGroups = true
+			break
+		}
+	}
+
+	flushChunk := func(chunk []int) {
+		for start := 0; start < len(chunk); start += cols {
+			end := min(len(chunk), start+cols)
+			row := chunk[start:end]
+			lineIdx := len(lines)
+			for _, idx := range row {
+				if idx == cursor {
+					cursorLine = lineIdx
+				}
+			}
+			itemRows = append(itemRows, row)
+			lines = append(lines, gridLine{indices: row})
+			if mode == ModeTiles {
+				lines = append(lines, gridLine{blank: true})
+			}
+		}
+	}
+
+	if !hasGroups {
+		all := make([]int, len(items))
+		for i := range items {
+			all[i] = i
+		}
+		flushChunk(all)
+		return lines, itemRows, cursorLine
+	}
+
+	var curGroup, curCue, curTone string
+	var chunk []int
+	emitGroup := func() {
+		if len(chunk) == 0 {
+			return
+		}
+		if len(lines) > 0 && !lines[len(lines)-1].blank {
+			lines = append(lines, gridLine{blank: true})
+		}
+		lines = append(lines, gridLine{
+			header:    true,
+			group:     curGroup,
+			groupCue:  curCue,
+			groupTone: curTone,
+		})
+		flushChunk(chunk)
+		chunk = nil
+	}
+
+	for i, it := range items {
+		grp := strings.TrimSpace(it.Group)
+		cue := strings.TrimSpace(it.GroupCue)
+		key := cue + "|" + grp
+		prevKey := curCue + "|" + curGroup
+		if len(chunk) > 0 && key != prevKey {
+			emitGroup()
+		}
+		if len(chunk) == 0 {
+			curGroup = grp
+			curCue = cue
+			curTone = cmp.Or(strings.TrimSpace(it.GroupTone), it.Tone, "muted")
+		}
+		chunk = append(chunk, i)
+	}
+	emitGroup()
+	return lines, itemRows, cursorLine
+}
+
+func drawGrid(s *screen.Screen, area screen.Rect, m *Menu, items []Item, lines []gridLine, cellW, tileW int, scope string, pal screen.Palette) {
 	if len(items) == 0 {
 		s.DrawTruncated(area.X, area.Y, area.W, "No actions available here", pal.Muted, pal.Surface, vt.AttrItalic)
 		return
@@ -521,19 +619,33 @@ func drawGrid(s *screen.Screen, area screen.Rect, m *Menu, items []Item, cols, c
 	mode := m.Mode()
 	cursor := m.Cursor()
 	hovered := m.Hovered()
-	startRow := m.ScrollRow()
+	startLine := min(m.ScrollRow(), max(0, len(lines)-1))
 
-	for vr := 0; vr < visibleRows; vr++ {
-		r := startRow + vr
-		y := area.Y + vr*rowStride
-		if y >= area.Y+area.H {
-			break
+	for row := 0; row < area.H && startLine+row < len(lines); row++ {
+		gl := lines[startLine+row]
+		y := area.Y + row
+		if gl.blank {
+			continue
 		}
-		for c := 0; c < cols; c++ {
-			idx := r*cols + c
-			if idx >= len(items) {
-				break
+		if gl.header {
+			hx := area.X
+			hdrTone := cmp.Or(gl.groupTone, "muted")
+			if gl.groupCue != "" {
+				hx = pill.Draw(s, hx, y, area.X+area.W, pill.Pill{
+					Label: gl.groupCue,
+					Tone:  hdrTone,
+				}, pill.Style{Variant: pill.VariantInline, RowBG: pal.Surface, Bold: true}, pal) + 1
 			}
+			if gl.group != "" && !strings.EqualFold(gl.group, gl.groupCue) && hx < area.X+area.W {
+				fg := pill.NonFocusColor(pal.SemanticColor(hdrTone), pal.TextDim, pal)
+				hx = s.DrawTruncated(hx, y, area.X+area.W-hx, gl.group+" ", fg, pal.Surface, vt.AttrBold)
+			}
+			if hx < area.X+area.W {
+				s.DrawHLine(hx, y, area.X+area.W-hx, pal.Border, pal.Surface)
+			}
+			continue
+		}
+		for c, idx := range gl.indices {
 			it := items[idx]
 			x := area.X + c*(cellW+1)
 			if x >= area.X+area.W {
