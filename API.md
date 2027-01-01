@@ -754,6 +754,108 @@ type Status struct {
 ```
 
 
+## `ofam.dev/o-tui/contextmenu` (`package contextmenu`)
+
+Package contextmenu renders a reusable right-click-style popover menu pairing a multi-column action grid (compact 2-character colored tiles up to 6+ columns, or expanded multi-c...
+
+### Constants
+```go
+const (
+	HitKindItem	= "ctxmenu_item"
+	HitKindMode	= "ctxmenu_mode"
+	HitKindClose	= "ctxmenu_close"
+	HitKindBody	= "ctxmenu_body"
+)
+```
+
+### Functions
+- `func Draw(s *screen.Screen, bounds screen.Rect, m *Menu, scope string, pal screen.Palette) screen.Rect` — Draw renders the multi-column Context Menu popover and its Dashboard-style side Inspector inside bounds, returning the final placed popover screen.Rect.
+- `func TileText(it Item, tileWidth int) string` — TileText formats the compact 2-char (or TileWidth-char) face of an action tile.
+
+### Types
+#### `type Config`
+Config configures a Menu without hardcoded policy constants.
+```go
+type Config struct {
+	Title		string
+	TargetLabel	string
+	TargetBadge	string
+	TargetTone	string
+	Mode		StyleMode
+	TileCols	int
+	ButtonCols	int
+	TileWidth	int
+	InspectorSide	InspectorSide
+	AnchorX		int
+	AnchorY		int
+	Items		[]Item
+}
+```
+
+#### `type InspectorSide`
+InspectorSide places the live hover Inspector panel on the right or left of the action grid.
+```go
+type InspectorSide string
+```
+- `func ParseInspectorSide(raw string) InspectorSide` — ParseInspectorSide normalizes a setting string into InspectorRight or InspectorLeft.
+
+#### `type Item`
+Item represents one contextual action inside the menu grid.
+```go
+type Item struct {
+	ID		string
+	Label		string
+	Description	string
+	Glyph		string
+	Code		string
+	Key		string
+	Group		string
+	Tone		string
+	Destructive	bool
+}
+```
+
+#### `type Menu`
+Menu holds the strictly encapsulated interactive state of an open context menu popover.
+```go
+type Menu struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(cfg Config) *Menu` — New constructs an interactive context Menu from cfg.
+- `func (m *Menu) ActiveItem() (Item, int, bool)` — ActiveItem returns the item currently shown in the Dashboard-style Inspector (the hovered item takes priority over keyboard focus so pointer exploration is instant).
+- `func (m *Menu) Anchor() (int, int)` — Anchor returns the menu's optional anchor coordinates (-1, -1 when centered).
+- `func (m *Menu) ButtonCols() int` — ButtonCols returns the configured button column count.
+- `func (m *Menu) Count() int` — Count returns the number of items in the menu.
+- `func (m *Menu) Cursor() int` — Cursor returns the active keyboard focus index.
+- `func (m *Menu) Hovered() int` — Hovered returns the currently mouse-hovered item index, or -1 if none.
+- `func (m *Menu) InspectorSide() InspectorSide` — InspectorSide returns InspectorRight or InspectorLeft.
+- `func (m *Menu) ItemAt(idx int) (Item, bool)` — ItemAt returns the item at idx if in range.
+- `func (m *Menu) Items() []Item` — Items returns a defensive copy of all action items.
+- `func (m *Menu) Mode() StyleMode` — Mode returns ModeTiles or ModeButtons.
+- `func (m *Menu) Move(dx, dy int)` — Move moves keyboard focus in the multi-column grid by (dx columns, dy rows).
+- `func (m *Menu) Rect() screen.Rect` — Rect returns the last rendered outer bounding rectangle of the popover.
+- `func (m *Menu) Scroll(delta int)` — Scroll adjusts the visible grid row offset by delta.
+- `func (m *Menu) ScrollRow() int` — ScrollRow returns the current top visible grid row.
+- `func (m *Menu) SelectedItem() (Item, bool)` — SelectedItem returns the currently focused item (or hovered if clicked).
+- `func (m *Menu) SetHovered(idx int) bool` — SetHovered updates the hovered item index and reports whether it changed.
+- `func (m *Menu) SetMode(mode StyleMode)` — SetMode switches between ModeTiles and ModeButtons.
+- `func (m *Menu) TargetBadge() string` — TargetBadge returns the focused row/record kind/status badge shown in the Inspector.
+- `func (m *Menu) TargetLabel() string` — TargetLabel returns the focused row/record label shown in the Inspector.
+- `func (m *Menu) TargetTone() string` — TargetTone returns the semantic color token for the target record.
+- `func (m *Menu) TileCols() int` — TileCols returns the configured tile column count.
+- `func (m *Menu) TileWidth() int` — TileWidth returns the configured inner character width of each compact tile.
+- `func (m *Menu) Title() string` — Title returns the menu header title.
+- `func (m *Menu) ToggleMode() StyleMode` — ToggleMode flips between ModeTiles and ModeButtons and returns the new mode.
+
+#### `type StyleMode`
+StyleMode switches the action grid between compact 2-char colored tiles and expanded labeled buttons.
+```go
+type StyleMode string
+```
+- `func ParseStyleMode(raw string) StyleMode` — ParseStyleMode normalizes a setting string into ModeTiles or ModeButtons.
+
+
 ## `ofam.dev/o-tui/editor` (`package editor`)
 
 Package editor provides a multi-file, multi-lens structured text editor built on ofam.dev/o-edit/modal and ofam.dev/o-edit/structdoc: JSON as an editable tree or table, CSV/TSV ...

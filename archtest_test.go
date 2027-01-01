@@ -15,6 +15,7 @@ func TestEncapsulation(t *testing.T) {
 		"presenter/list.go":      {"List"},
 		"host/host.go":           {"Host"},
 		"confirm/confirm.go":     {"Dialog"},
+		"contextmenu/menu.go":    {"Menu"},
 		"codeform/widget.go":     {"Session"},
 		"formnav/formnav.go":     {"Nav"},
 		"searchbox/searchbox.go": {"Box"},
